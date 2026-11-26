@@ -40,6 +40,13 @@ class RequestLifecycleMetricsReportConfig(StrictBaseModel):
     per_adapter_stage: Optional[bool] = Field(
         default=False, description="Generate a report for each LoRA adapter within each load stage."
     )
+    group_by_label: Optional[str] = Field(
+        default=None,
+        description=(
+            "Optional label key on metric.info.labels (e.g. 'agent_role') used to emit non-pooled "
+            "per-class summary and per-stage lifecycle reports."
+        ),
+    )
     percentiles: List[float] = Field(
         default=[0.1, 1, 5, 10, 25, 50, 75, 90, 95, 99, 99.9], description="Percentiles reported for each metric."
     )
@@ -70,6 +77,20 @@ class GoodputConfig(StrictBaseModel):
         default={},
         description="SLO thresholds in seconds that a request must meet to count as good."
         " Keys: 'ttft', 'tpot', 'itl', 'ntpot', 'request_latency'.",
+    )
+    label_key: Optional[str] = Field(
+        default=None,
+        description=(
+            "Optional label key on metric.info.labels (e.g. 'agent_role') used to look up "
+            "per-class SLO thresholds in per_label_constraints."
+        ),
+    )
+    per_label_constraints: Dict[str, Dict[str, float]] = Field(
+        default_factory=dict,
+        description=(
+            "Per-label SLO thresholds in seconds overriding top-level constraints for matching requests "
+            "(e.g. {'root': {'ttft': 3.0, 'tpot': 0.0045}, 'subagent': {'ttft': 8.0, 'tpot': 0.012}})."
+        ),
     )
 
 

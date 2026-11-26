@@ -1334,7 +1334,7 @@ def build_graph_for_session(
     # DIFFERENT heads -- like a real harness, where an orchestrator and a spawned
     # worker ship different system prompts.
 
-    def _emit(
+    def _emit_raw(
         event_id: str,
         messages: List[Dict[str, Any]],
         preds: List[str],
@@ -1471,6 +1471,25 @@ def build_graph_for_session(
         """
         if not _fits(_MIN_AGENT_COST, reserved):
             return None
+
+        agent_role = "subagent" if depth > 0 else "root"
+        sa_suffix = (
+            f"::sa:{agent_prefix.split(':', 1)[-1].replace(':', '_')}"
+            if (cfg.separate_subagent_session_ids and depth > 0)
+            else None
+        )
+
+        def _emit(*e_args: Any, **e_kwargs: Any) -> None:
+            _emit_raw(*e_args, **e_kwargs)
+            ev = events.get(e_args[0])
+            if ev is not None:
+                ev.call.attributes = {
+                    **(ev.call.attributes or {}),
+                    "agent_role": agent_role,
+                    "agent_depth": depth,
+                }
+                if sa_suffix is not None:
+                    ev.call.session_id_suffix = sa_suffix
 
         # --- principal input event (agent's FIRST call: carries system head) ---
         #

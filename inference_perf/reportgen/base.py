@@ -433,7 +433,7 @@ def calculate_goodput_metrics(
     use_server_output_tokens: bool = False,
 ) -> Optional[dict[str, Any]]:
     has_constraints = False
-    if goodput_config and goodput_config.constraints:
+    if goodput_config and (goodput_config.constraints or goodput_config.per_label_constraints):
         has_constraints = True
 
     if not has_constraints and not any(m.ttft_slo_sec is not None or m.tpot_slo_sec is not None for m in metrics):
@@ -447,6 +447,7 @@ def calculate_goodput_metrics(
 
     good_requests_count = 0
     good_total_tokens = 0
+    good_output_tokens = 0
 
     attainment_counts: defaultdict[str, int] = defaultdict(int)
     total_applicable_counts: defaultdict[str, int] = defaultdict(int)
@@ -454,20 +455,17 @@ def calculate_goodput_metrics(
     for i, m in enumerate(metrics):
         is_good = True
 
-        effective_ttft_slo = (
-            m.ttft_slo_sec
-            if m.ttft_slo_sec is not None
-            else (goodput_config.constraints.get("ttft") if goodput_config else None)
-        )
-        effective_tpot_slo = (
-            m.tpot_slo_sec
-            if m.tpot_slo_sec is not None
-            else (goodput_config.constraints.get("tpot") if goodput_config else None)
-        )
+        active_constraints: dict[str, float] = dict(goodput_config.constraints) if goodput_config else {}
+        if goodput_config and goodput_config.label_key and goodput_config.per_label_constraints:
+            label_val = (m.info.labels or {}).get(goodput_config.label_key) if m.info else None
+            if label_val is not None and label_val in goodput_config.per_label_constraints:
+                active_constraints.update(goodput_config.per_label_constraints[label_val])
 
-        effective_itl_slo = goodput_config.constraints.get("itl") if goodput_config else None
-        effective_ntpot_slo = goodput_config.constraints.get("ntpot") if goodput_config else None
-        effective_latency_slo = goodput_config.constraints.get("request_latency") if goodput_config else None
+        effective_ttft_slo = m.ttft_slo_sec if m.ttft_slo_sec is not None else active_constraints.get("ttft")
+        effective_tpot_slo = m.tpot_slo_sec if m.tpot_slo_sec is not None else active_constraints.get("tpot")
+        effective_itl_slo = active_constraints.get("itl")
+        effective_ntpot_slo = active_constraints.get("ntpot")
+        effective_latency_slo = active_constraints.get("request_latency")
 
         if effective_ttft_slo is not None:
             total_applicable_counts["ttft"] += 1
@@ -514,15 +512,18 @@ def calculate_goodput_metrics(
             in_tokens = m.info.request_metrics.text.input_tokens
             out_tokens = effective_output_tokens(m.info.response_metrics, use_server_output_tokens)
             good_total_tokens += in_tokens + out_tokens
+            good_output_tokens += out_tokens
 
     goodput_percentage = (good_requests_count / total * 100) if total > 0 else 0.0
     request_goodput = good_requests_count / total_benchmark_time if total_benchmark_time > 0 else 0.0
     token_goodput = good_total_tokens / total_benchmark_time if total_benchmark_time > 0 else 0.0
+    output_token_goodput = good_output_tokens / total_benchmark_time if total_benchmark_time > 0 else 0.0
 
     result = {
         "goodput_percentage": goodput_percentage,
         "request_goodput": request_goodput,
         "token_goodput": token_goodput,
+        "output_token_goodput": output_token_goodput,
         "good_requests": good_requests_count,
         "total_requests": total,
     }
@@ -961,6 +962,13 @@ def summarize_requests(
     }
     if goodput_metrics:
         successes_dict["goodput_metrics"] = goodput_metrics
+    routed_tier_counts: dict[str, int] = {}
+    for m in all_successful:
+        tier = (m.info.labels or {}).get("routed_tier") if m.info else None
+        if tier:
+            routed_tier_counts[str(tier)] = routed_tier_counts.get(str(tier), 0) + 1
+    if routed_tier_counts:
+        successes_dict["routed_tier_counts"] = routed_tier_counts
 
     return ResponsesSummary(
         retries=summarize_retries(all_successful + all_failed, percentiles),
@@ -1197,6 +1205,51 @@ class ReportGenerator:
                     ).model_dump(),
                 )
                 lifecycle_reports.append(report_file)
+
+        group_label = report_config.request_lifecycle.group_by_label
+        if group_label:
+            label_buckets: dict[str, List[RequestLifecycleMetric]] = defaultdict(list)
+            label_stage_buckets: dict[tuple[str, int], List[RequestLifecycleMetric]] = defaultdict(list)
+            for metric in request_metrics:
+                label_val = (metric.info.labels or {}).get(group_label) if metric.info else None
+                if label_val is None:
+                    continue
+                label_buckets[label_val].append(metric)
+                if metric.stage_id is not None:
+                    label_stage_buckets[(label_val, metric.stage_id)].append(metric)
+            for label_val, metrics in sorted(label_buckets.items()):
+                lifecycle_reports.append(
+                    ReportFile(
+                        name=f"label_{group_label}_{label_val}_lifecycle_metrics",
+                        contents=summarize_requests(
+                            metrics,
+                            percentiles,
+                            goodput_config=report_config.goodput,
+                            tokenizer=tokenizer,
+                            use_server_output_tokens=use_server_output_tokens,
+                            max_error_messages=max_error_messages,
+                        ).model_dump(),
+                    )
+                )
+            if report_config.request_lifecycle.per_stage:
+                for (label_val, stage_id), metrics in sorted(label_stage_buckets.items()):
+                    stage_rate = runtime_parameters.stages[stage_id].rate
+                    concurrency_level = runtime_parameters.stages[stage_id].concurrency_level
+                    lifecycle_reports.append(
+                        ReportFile(
+                            name=f"label_{group_label}_{label_val}_stage_{stage_id}_lifecycle_metrics",
+                            contents=summarize_requests(
+                                metrics,
+                                percentiles,
+                                stage_rate,
+                                concurrency_level,
+                                goodput_config=report_config.goodput,
+                                tokenizer=tokenizer,
+                                use_server_output_tokens=use_server_output_tokens,
+                                max_error_messages=max_error_messages,
+                            ).model_dump(),
+                        )
+                    )
 
         if report_config.prometheus:
             # This runs after the load has already been sent; a failure here must cost the

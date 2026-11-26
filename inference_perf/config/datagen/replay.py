@@ -82,10 +82,18 @@ class ToolChoiceMode(str, Enum):
         out without one, which the OpenAI spec reads as `auto` alongside
         `tools`. The model decides, at the cost of turns where it answers in
         prose and the recorded tool results no longer line up.
+
+    none
+        Explicitly set `tool_choice="none"` whenever `tools` are advertised.
+        Keeps the full tool schema in the prompt (preserving prompt length and
+        prefix caching) without requiring server-side `--enable-auto-tool-choice`
+        or guided decoding; pair with `disable_output_substitution=True` for
+        deterministic multi-agent DAG replay.
     """
 
     FORCE_RECORDED = "force_recorded"
     AS_RECORDED = "as_recorded"
+    NONE = "none"
 
 
 class TraceConfig(StrictBaseModel):
@@ -201,6 +209,15 @@ class SessionReplayConfig(StrictBaseModel):
             "into the recorded role:tool successor unchanged."
         ),
     )
+    disable_output_substitution: bool = Field(
+        False,
+        description=(
+            "When True, replay each call with its recorded assistant output "
+            "(text and tool calls) instead of substituting the live output from "
+            "predecessor calls. Dependency timing (waiting for predecessors) is "
+            "still enforced. Default False preserves faithful live-output replay."
+        ),
+    )
 
     @model_validator(mode="after")
     def validate_static_model(self) -> "SessionReplayConfig":
@@ -232,15 +249,6 @@ class OTelTraceReplayConfig(SessionReplayConfig):
             "Lambda expression to filter trace records. Applied uniformly to all data sources.\n"
             "Example: \"lambda x: x['benchmark'] == 'gsm8k'\" or \"lambda x: 'spans' in x and len(x['spans']) > 5\"\n"
             "Security: Filter expressions use eval() and should only contain trusted input."
-        ),
-    )
-    disable_output_substitution: bool = Field(
-        False,
-        description=(
-            "When True, replay each call with its recorded assistant output "
-            "(text and tool calls) instead of substituting the live output from "
-            "predecessor calls. Dependency timing (waiting for predecessors) is "
-            "still enforced. Default False preserves faithful live-output replay."
         ),
     )
     attribute_to_header_map: Optional[Dict[str, str]] = Field(None, description="Map OTel span attributes to HTTP headers")
@@ -452,6 +460,14 @@ class SyntheticAgenticConfig(SessionReplayConfig):
 
     # Defaulted
     seed: int = Field(42, description="Base seed for stable per-session RNG")
+    separate_subagent_session_ids: bool = Field(
+        False,
+        description=(
+            "Give each spawned sub-agent (depth > 0) its own request session ID shaped as "
+            "<session_id>::sa:<agent_prefix> and populate parent_session_id with <session_id>. "
+            "Defaults to False so all calls in a session share the root session ID."
+        ),
+    )
     shared_system_prompt_len: int = Field(
         1000,
         ge=0,

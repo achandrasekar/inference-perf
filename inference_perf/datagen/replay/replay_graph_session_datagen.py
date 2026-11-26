@@ -482,6 +482,12 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
     ) -> Dict[str, Any]:
         payload = await super().to_request_body(effective_model_name, max_tokens, ignore_eos, streaming)
 
+        if self.tool_definitions and self.tool_choice_mode == ToolChoiceMode.NONE:
+            payload["tool_choice"] = "none"
+            if not self.disable_output_substitution:
+                payload["ignore_eos"] = False
+            return payload
+
         if self.expected_output_is_tool_call and self.tool_definitions:
             # A forced tool call MUST stop at its natural end-of-sequence: the model
             # emits the call and is done. ignore_eos=True (the load default, used to
@@ -490,8 +496,9 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
             # spilling chat-template control tokens (<|im_end|> etc.) into the
             # arguments string until it hits max_tokens; replaying that malformed
             # assistant message 400s the next turn. So force ignore_eos=False for
-            # ALL forced tool-call turns, regardless of override_tool_call_max_tokens.
-            payload["ignore_eos"] = False
+            # ALL forced tool-call turns unless output substitution is disabled.
+            if not self.disable_output_substitution:
+                payload["ignore_eos"] = False
             if self.override_tool_call_max_tokens:
                 # The recorded output_tokens might come from a different model/tokenizer.
                 # Add tiered headroom for a different tool-call preamble or encoding,
@@ -539,11 +546,12 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
             # ignore_eos=False lets the answer stop at its natural end.
             #
             # as_recorded suppresses the tool_choice here too, since the flag
-            # promises to inject none at all. ignore_eos=False stays: it is not a
-            # tool_choice policy, and without it this turn cannot stop.
+            # promises to inject none at all. ignore_eos=False stays unless output
+            # substitution is disabled.
             if self.tool_choice_mode == ToolChoiceMode.FORCE_RECORDED:
                 payload["tool_choice"] = "none"
-            payload["ignore_eos"] = False
+            if not self.disable_output_substitution:
+                payload["ignore_eos"] = False
 
         return payload
 
@@ -2017,6 +2025,12 @@ class ReplayGraphSessionGeneratorBase(SessionGenerator, LazyLoadDataMixin):
         if data.session_id and gc and gc.session_id_suffix:
             request_session_id = data.session_id + gc.session_id_suffix
 
+        gc_attrs = (gc.attributes if gc and isinstance(gc.attributes, dict) else None) or {}
+        agent_role = gc_attrs.get("agent_role")
+        if not agent_role:
+            agent_role = "subagent" if (gc and gc.session_id_suffix and "::sa:" in gc.session_id_suffix) else "root"
+        parent_session_id = data.session_id if (data.session_id and (agent_role == "subagent" or request_session_id)) else None
+
         api_data_class: type[SessionChatCompletionAPIData] = SessionChatCompletionAPIData
         api_config = getattr(self, "api_config", None)
         if api_config is not None and api_config.type == APIType.AnthropicMessages:
@@ -2041,6 +2055,8 @@ class ReplayGraphSessionGeneratorBase(SessionGenerator, LazyLoadDataMixin):
             otel_context=data.otel_context,
             session_id=data.session_id,
             request_session_id=request_session_id,
+            parent_session_id=parent_session_id,
+            labels={"agent_role": str(agent_role)},
             preferred_worker_id=data.preferred_worker_id,
             # Pass KV-cache invalidation configuration and session random string
             inject_random_session_id=self.replay_config.inject_random_session_id if self.replay_config else False,

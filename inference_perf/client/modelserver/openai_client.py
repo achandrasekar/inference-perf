@@ -507,6 +507,10 @@ class openAIModelServerClientSession(ModelServerClientSession):
         if self.client.api_config.session_id_header_key and session_id:
             headers[self.client.api_config.session_id_header_key] = session_id
 
+        parent_session_id = getattr(data, "parent_session_id", None)
+        if self.client.api_config.parent_session_id_header_key and parent_session_id:
+            headers[self.client.api_config.parent_session_id_header_key] = parent_session_id
+
         session_token_header = self.client.api_config.session_token_header_key
         if session_id and session_token_header:
             session_token = self._session_tokens.get(session_id)
@@ -541,6 +545,7 @@ class openAIModelServerClientSession(ModelServerClientSession):
         caught_exception: Optional[Exception] = None
         retries_attempted = 0
         retries_recovered = False
+        routed_tier: Optional[str] = None
         # Set once the attempt loop exits; read again after the span closes.
         retry_wasted_sec: Optional[float] = None
 
@@ -578,6 +583,9 @@ class openAIModelServerClientSession(ModelServerClientSession):
                             received_token = resp.headers.get(session_token_header)
                             if received_token:
                                 self._session_tokens[session_id] = received_token
+                        resp_tier = resp.headers.get("x-decode-tier")
+                        if isinstance(resp_tier, str) and resp_tier.strip():
+                            routed_tier = resp_tier.strip().lower()
                         try:
                             if self.client.api_config.streaming and response.status == 200:
                                 info = await data.process_response(
@@ -757,7 +765,9 @@ class openAIModelServerClientSession(ModelServerClientSession):
         # much of it was waste.
         info.retry_wasted_sec = retry_wasted_sec
         if data.labels:
-            info.labels = data.labels
+            info.labels = dict(data.labels)
+        if routed_tier:
+            info.labels = {**(info.labels or {}), "routed_tier": routed_tier}
         if data.graph_event_id:
             info.graph_event_id = data.graph_event_id
 

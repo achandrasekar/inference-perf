@@ -188,6 +188,8 @@ class InferenceAPIData(BaseModel):
     # Optional wire identity for a conversation within the enclosing replay
     # session. session_id remains the scheduler/reporting identity.
     request_session_id: Optional[str] = None
+    # Enclosing parent session ID on spawned child/sub-agent requests.
+    parent_session_id: Optional[str] = None
     graph_event_id: Optional[str] = None
     otel_context: Optional[dict[str, str]] = None  # OTEL trace context for distributed tracing
     stage_id: int = 0  # stage id
