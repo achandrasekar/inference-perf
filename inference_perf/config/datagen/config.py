@@ -21,6 +21,7 @@ from inference_perf.config.datagen.multimodal import SyntheticMultimodalDatagenC
 from inference_perf.config.datagen.replay import (
     ConversationReplayConfig,
     OTelTraceReplayConfig,
+    SWECodingTraceReplayConfig,
     SyntheticAgenticConfig,
     WekaTraceReplayConfig,
     TraceConfig,
@@ -39,6 +40,7 @@ class DataGenType(Enum):
     BillsumConversations = "billsum_conversations"
     OTelTraceReplay = "otel_trace_replay"
     WekaTraceReplay = "weka_trace_replay"
+    SWECodingTraceReplay = "swe_coding_trace_replay"
     ConversationReplay = "conversation_replay"
     VisionArena = "visionarena"
     SyntheticAgentic = "synthetic_agentic"
@@ -158,6 +160,10 @@ class DataConfig(StrictBaseModel):
         default=None, description="Weka trace replay settings. Only used by the 'weka_trace_replay' type."
     )
 
+    swe_coding_trace_replay: Optional[SWECodingTraceReplayConfig] = Field(
+        default=None, description="SWE coding trace replay settings. Only used by the 'swe_coding_trace_replay' type."
+    )
+
     conversation_replay: Optional[ConversationReplayConfig] = Field(
         default=None, description="Synthetic conversation replay settings. Only used by the 'conversation_replay' type."
     )
@@ -194,4 +200,6 @@ class DataConfig(StrictBaseModel):
     def validate_synthetic_agentic_scope(self) -> "DataConfig":
         if self.type == DataGenType.SyntheticAgentic and self.synthetic_agentic is None:
             raise ValueError(f"data.type '{self.type.value}' requires 'data.synthetic_agentic' to be configured.")
+        if self.type == DataGenType.SWECodingTraceReplay and self.swe_coding_trace_replay is None:
+            raise ValueError(f"data.type '{self.type.value}' requires 'data.swe_coding_trace_replay' to be configured.")
         return self

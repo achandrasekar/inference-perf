@@ -16,10 +16,12 @@ and Weka traces, all funneled through the shared replay-graph session model."""
 
 from .conversation_replay_datagen import ConversationReplayDataGenerator
 from .otel_trace_replay_datagen import OTelTraceReplayDataGenerator
+from .swe_coding_trace_replay_datagen import SWECodingTraceReplayDataGenerator
 from .weka_trace_replay_datagen import WekaTraceReplayDataGenerator
 
 __all__ = [
     "ConversationReplayDataGenerator",
     "OTelTraceReplayDataGenerator",
+    "SWECodingTraceReplayDataGenerator",
     "WekaTraceReplayDataGenerator",
 ]

@@ -27,7 +27,7 @@ These command line flags are automatically generated from the CLI parser. The gl
 | `--api.rerank.top_n` | int | Optional top_n sent to the server to limit the number of results returned. 0 means all results. |
 | `--api.session_id_header_key` | str | Header used to send the session ID with each request in multi-turn benchmarks. |
 | `--api.session_token_header_key` | str | Response header carrying a server-assigned session token, replayed as a request header on later requests of the same session to keep router session affinity. |
-| `--data.type` | Enum (mock, shareGPT, synthetic, random, shared_prefix, cnn_dailymail, infinity_instruct, billsum_conversations, otel_trace_replay, weka_trace_replay, conversation_replay, visionarena, synthetic_agentic) | Dataset or generator used to produce prompts. |
+| `--data.type` | Enum (mock, shareGPT, synthetic, random, shared_prefix, cnn_dailymail, infinity_instruct, billsum_conversations, otel_trace_replay, weka_trace_replay, swe_coding_trace_replay, conversation_replay, visionarena, synthetic_agentic) | Dataset or generator used to produce prompts. |
 | `--data.path` | str | Path to the downloaded ShareGPT dataset. Only used by the 'shareGPT' type. |
 | `--data.load_timeout` | float | Deadline in seconds for Hub dataset initialization, including startup row reads. Does not bound later streaming iteration. Null disables the deadline. |
 | `--data.corpus_file_path` | str | Path to a text file to use as the prompt tokenization corpus instead of the default hardcoded sonnet |
@@ -194,6 +194,38 @@ Security: Filter expressions use eval() and should only contain trusted input. |
 | `--data.weka_trace_replay.default_block_size` | int | Default block size if not specified in trace |
 | `--data.weka_trace_replay.num_dataset_entries` | int | Max number of dataset traces to load from HuggingFace |
 | `--data.weka_trace_replay.datagen_workers` | int | Number of processes used to reconstruct trace sessions during data generation. Defaults to the number of CPUs available to the process (the minimum of the scheduling affinity and the cgroup CPU quota), capped at the trace count. Set to 1 to disable multiprocessing. Parallel building requires Linux; other platforms build serially. Output is deterministic and identical regardless of this value. |
+| `--data.swe_coding_trace_replay.use_static_model` | boolean | Use a single static model for all requests |
+| `--data.swe_coding_trace_replay.static_model_name` | str | Static model name (required if use_static_model=True) |
+| `--data.swe_coding_trace_replay.model_mapping` | JSON | Map recorded model names to target models |
+| `--data.swe_coding_trace_replay.default_max_tokens` | int | Default max_tokens if not specified in trace |
+| `--data.swe_coding_trace_replay.override_tool_call_max_tokens` | boolean | Add tiered headroom to recorded tool-call max_tokens |
+| `--data.swe_coding_trace_replay.tool_choice_mode` | Enum (force_recorded, as_recorded) | Whether to inject a tool_choice policy on recorded tool-call turns. 'force_recorded' (default) forces the recorded function, or 'required' when the recorded turn made several calls or named a tool absent from this turn's list. 'as_recorded' injects nothing, leaving the choice to the model, at the cost of turns where it answers in prose and the recorded tool results no longer match. |
+| `--data.swe_coding_trace_replay.inject_random_session_id` | boolean | Inject random string into unique segments to invalidate KV-cache between sessions |
+| `--data.swe_coding_trace_replay.duplicate_sessions_target` | int | Target number of sessions to reach by duplicating existing sessions. If None, no duplication occurs. |
+| `--data.swe_coding_trace_replay.max_wait_ms` | int | Maximum inter-event wait time in milliseconds. Caps the delay between predecessor completion and event dispatch to avoid reproducing unusually long tool/agent execution times from the original trace. |
+| `--data.swe_coding_trace_replay.predecessor_wait_timeout_sec` | float | Seconds to wait for predecessor events to complete before failing. 0 waits indefinitely; use with care because a genuinely stuck predecessor will then never time out and successors will wait forever. |
+| `--data.swe_coding_trace_replay.include_errors` | boolean | Include spans with error status |
+| `--data.swe_coding_trace_replay.skip_invalid_files` | boolean | Skip invalid trace files instead of failing |
+| `--data.swe_coding_trace_replay.bad_tool_call_handling` | Enum (none, use_recorded) | How to handle tool_calls whose function.arguments is not valid JSON. none (default): no mitigation, bytes propagate and vLLM may return HTTP 400 on the next turn. use_recorded: discard the live response and substitute the recorded assistant message at the affected slot; the recorded tool_call_id flows into the recorded role:tool successor unchanged. |
+| `--data.swe_coding_trace_replay.trace_file` | str | Path to JSONL file of real multi-turn SWE coding trajectories (each row contains OpenAI 'messages'). |
+| `--data.swe_coding_trace_replay.min_turns` | int | Minimum number of assistant turns required for a trajectory to be included. |
+| `--data.swe_coding_trace_replay.max_turns_per_session` | int | Optional cap on assistant turns compiled per SWE trajectory (None = all turns). |
+| `--data.swe_coding_trace_replay.min_max_input_tokens` | int | Minimum peak prompt token count required for a trajectory to be included. |
+| `--data.swe_coding_trace_replay.max_input_tokens` | int | Upper bound on prompt tokens per turn; turns exceeding this cap are truncated before compilation. |
+| `--data.swe_coding_trace_replay.min_output_tokens` | int | Lower clamp bound for per-turn deterministic max_tokens. |
+| `--data.swe_coding_trace_replay.max_output_tokens` | int | Upper clamp bound for per-turn deterministic max_tokens. |
+| `--data.swe_coding_trace_replay.tool_think_time_min_ms` | int | Minimum inter-turn tool execution think time in milliseconds. |
+| `--data.swe_coding_trace_replay.tool_think_time_max_ms` | int | Maximum inter-turn tool execution think time in milliseconds. |
+| `--data.swe_coding_trace_replay.disable_output_substitution` | boolean | Replay verbatim recorded assistant messages so every eviction policy sees 100% identical prompts and identical prefix trees (default True). |
+| `--data.swe_coding_trace_replay.seed` | int | Optional RNG seed override for deterministic session shuffling, think times, and one-shot mixing (defaults to load.base_seed). |
+| `--data.swe_coding_trace_replay.num_swe_sessions` | int | Optional cap on the number of SWE multi-turn sessions included in the corpus (None = all filtered trajectories). |
+| `--data.swe_coding_trace_replay.oneshot_trace_file` | str | Optional path to real Qwen-Coder JSONL trace (e.g., qwen_coder_blksz_16.jsonl) for interleaving one-shot queries. |
+| `--data.swe_coding_trace_replay.oneshot_ratio` | float | Fraction of total sessions that are Qwen-Coder one-shots when oneshot_count is None. |
+| `--data.swe_coding_trace_replay.oneshot_count` | int | Exact number of real Qwen-Coder one-shot sessions to interleave across the session queue (overrides oneshot_ratio when set). |
+| `--data.swe_coding_trace_replay.oneshot_min_input_tokens` | int | Minimum input_length for included Qwen-Coder one-shot queries. |
+| `--data.swe_coding_trace_replay.oneshot_max_input_tokens` | int | Maximum input_length for included Qwen-Coder one-shot queries. |
+| `--data.swe_coding_trace_replay.oneshot_block_size` | int | Block size (tokens per hash_id) in the Qwen-Coder trace file. |
+| `--data.swe_coding_trace_replay.oneshot_max_output_tokens` | int | Optional upper clamp for one-shot output tokens (defaults to max_output_tokens). |
 | `--data.conversation_replay.seed` | int | Random seed for deterministic generation |
 | `--data.conversation_replay.num_conversations` | int | Number of conversation blueprints to generate |
 | `--data.conversation_replay.shared_system_prompt_len` | int | Fixed shared system prompt length in tokens |

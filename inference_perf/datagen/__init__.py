@@ -22,6 +22,7 @@ from .dataset import (
 from .replay import (
     ConversationReplayDataGenerator,
     OTelTraceReplayDataGenerator,
+    SWECodingTraceReplayDataGenerator,
     WekaTraceReplayDataGenerator,
 )
 from .synthetic import (
@@ -47,6 +48,7 @@ __all__ = [
     "InfinityInstructDataGenerator",
     "BillsumConversationsDataGenerator",
     "OTelTraceReplayDataGenerator",
+    "SWECodingTraceReplayDataGenerator",
     "SyntheticAgenticDataGenerator",
     "WekaTraceReplayDataGenerator",
     "ConversationReplayDataGenerator",

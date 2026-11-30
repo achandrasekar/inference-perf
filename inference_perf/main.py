@@ -48,6 +48,7 @@ from inference_perf.datagen import (
     InfinityInstructDataGenerator,
     BillsumConversationsDataGenerator,
     OTelTraceReplayDataGenerator,
+    SWECodingTraceReplayDataGenerator,
     WekaTraceReplayDataGenerator,
     SyntheticAgenticDataGenerator,
     ConversationReplayDataGenerator,
@@ -312,7 +313,13 @@ def main_cli() -> None:
     mp_manager = None
     if (
         config.data
-        and config.data.type in (DataGenType.OTelTraceReplay, DataGenType.WekaTraceReplay, DataGenType.SyntheticAgentic)
+        and config.data.type
+        in (
+            DataGenType.OTelTraceReplay,
+            DataGenType.WekaTraceReplay,
+            DataGenType.SWECodingTraceReplay,
+            DataGenType.SyntheticAgentic,
+        )
         and config.load.num_workers > 0
     ):
         mp_manager = mp.Manager()
@@ -409,6 +416,10 @@ def main_cli() -> None:
             datagen = WekaTraceReplayDataGenerator(
                 config.api, config.data, tokenizer, mp_manager, config.load.base_seed, num_workers=config.load.num_workers
             )
+        elif config.data.type == DataGenType.SWECodingTraceReplay:
+            datagen = SWECodingTraceReplayDataGenerator(
+                config.api, config.data, tokenizer, mp_manager, config.load.base_seed, num_workers=config.load.num_workers
+            )
         elif config.data.type == DataGenType.SyntheticAgentic:
             datagen = SyntheticAgenticDataGenerator(
                 config.api, config.data, tokenizer, mp_manager, config.load.base_seed, num_workers=config.load.num_workers
@@ -423,6 +434,7 @@ def main_cli() -> None:
     if config.data and config.data.type in (
         DataGenType.OTelTraceReplay,
         DataGenType.WekaTraceReplay,
+        DataGenType.SWECodingTraceReplay,
         DataGenType.SyntheticAgentic,
     ):
         session_metrics_collector = SessionMetricsCollector()

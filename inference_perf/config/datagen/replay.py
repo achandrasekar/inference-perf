@@ -689,3 +689,131 @@ class SyntheticAgenticConfig(SessionReplayConfig):
                 f"tool_loop_depth, or raise max_model_len."
             )
         return self
+
+
+class SWECodingTraceReplayConfig(SessionReplayConfig):
+    """Configuration for real-world SWE-smith multi-turn coding trace replay.
+
+    Compiles cached real multi-turn coding trajectories (e.g., SWE-bench/SWE-smith-trajectories)
+    into causal multi-turn ReplayGraphs (turn 0 -> turn 1 -> ... -> turn N) using verbatim
+    recorded OpenAI messages, deterministic clamped max_tokens, and realistic inter-turn tool
+    think time. Optionally interleaves real Qwen-Coder one-shot queries (with real input_length
+    and hash_ids prefix structure) for mixed multi-replica serving evaluations.
+    """
+
+    trace_file: str = Field(
+        ...,
+        description="Path to JSONL file of real multi-turn SWE coding trajectories (each row contains OpenAI 'messages').",
+    )
+    min_turns: int = Field(
+        8,
+        ge=1,
+        description="Minimum number of assistant turns required for a trajectory to be included.",
+    )
+    max_turns_per_session: Optional[int] = Field(
+        24,
+        ge=1,
+        description="Optional cap on assistant turns compiled per SWE trajectory (None = all turns).",
+    )
+    min_max_input_tokens: int = Field(
+        0,
+        ge=0,
+        description="Minimum peak prompt token count required for a trajectory to be included.",
+    )
+    max_input_tokens: int = Field(
+        120000,
+        gt=0,
+        description="Upper bound on prompt tokens per turn; turns exceeding this cap are truncated before compilation.",
+    )
+    min_output_tokens: int = Field(
+        32,
+        ge=1,
+        description="Lower clamp bound for per-turn deterministic max_tokens.",
+    )
+    max_output_tokens: int = Field(
+        96,
+        ge=1,
+        description="Upper clamp bound for per-turn deterministic max_tokens.",
+    )
+    tool_think_time_min_ms: int = Field(
+        500,
+        ge=0,
+        description="Minimum inter-turn tool execution think time in milliseconds.",
+    )
+    tool_think_time_max_ms: int = Field(
+        1500,
+        ge=0,
+        description="Maximum inter-turn tool execution think time in milliseconds.",
+    )
+    disable_output_substitution: bool = Field(
+        True,
+        description=(
+            "Replay verbatim recorded assistant messages so every eviction policy sees "
+            "100% identical prompts and identical prefix trees (default True)."
+        ),
+    )
+    seed: Optional[int] = Field(
+        None,
+        description="Optional RNG seed override for deterministic session shuffling, think times, and one-shot mixing (defaults to load.base_seed).",
+    )
+    num_swe_sessions: Optional[int] = Field(
+        None,
+        gt=0,
+        description="Optional cap on the number of SWE multi-turn sessions included in the corpus (None = all filtered trajectories).",
+    )
+    # Optional real Qwen-Coder one-shot interleaving (for mixed-workload cluster suites)
+    oneshot_trace_file: Optional[str] = Field(
+        None,
+        description="Optional path to real Qwen-Coder JSONL trace (e.g., qwen_coder_blksz_16.jsonl) for interleaving one-shot queries.",
+    )
+    oneshot_ratio: float = Field(
+        0.0,
+        ge=0.0,
+        lt=1.0,
+        description="Fraction of total sessions that are Qwen-Coder one-shots when oneshot_count is None.",
+    )
+    oneshot_count: Optional[int] = Field(
+        None,
+        ge=0,
+        description="Exact number of real Qwen-Coder one-shot sessions to interleave across the session queue (overrides oneshot_ratio when set).",
+    )
+    oneshot_min_input_tokens: int = Field(
+        4096,
+        ge=16,
+        description="Minimum input_length for included Qwen-Coder one-shot queries.",
+    )
+    oneshot_max_input_tokens: int = Field(
+        32768,
+        ge=16,
+        description="Maximum input_length for included Qwen-Coder one-shot queries.",
+    )
+    oneshot_block_size: int = Field(
+        16,
+        ge=1,
+        description="Block size (tokens per hash_id) in the Qwen-Coder trace file.",
+    )
+    oneshot_max_output_tokens: Optional[int] = Field(
+        None,
+        ge=1,
+        description="Optional upper clamp for one-shot output tokens (defaults to max_output_tokens).",
+    )
+
+    @model_validator(mode="after")
+    def validate_swe_coding_bounds(self) -> "SWECodingTraceReplayConfig":
+        if self.min_output_tokens > self.max_output_tokens:
+            raise ValueError(
+                f"min_output_tokens ({self.min_output_tokens}) must be <= max_output_tokens ({self.max_output_tokens})"
+            )
+        if self.tool_think_time_min_ms > self.tool_think_time_max_ms:
+            raise ValueError(
+                f"tool_think_time_min_ms ({self.tool_think_time_min_ms}) must be <= "
+                f"tool_think_time_max_ms ({self.tool_think_time_max_ms})"
+            )
+        if self.oneshot_min_input_tokens > self.oneshot_max_input_tokens:
+            raise ValueError(
+                f"oneshot_min_input_tokens ({self.oneshot_min_input_tokens}) must be <= "
+                f"oneshot_max_input_tokens ({self.oneshot_max_input_tokens})"
+            )
+        if (self.oneshot_ratio > 0.0 or (self.oneshot_count or 0) > 0) and not self.oneshot_trace_file:
+            raise ValueError("oneshot_trace_file must be configured when oneshot_ratio > 0 or oneshot_count > 0")
+        return self
