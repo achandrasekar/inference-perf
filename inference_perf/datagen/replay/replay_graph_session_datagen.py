@@ -61,7 +61,13 @@ from inference_perf.apis.anthropic_messages import (
     parse_anthropic_thinking,
 )
 from inference_perf.apis.chat import ChatMessage, reasoning_field
-from inference_perf.apis.image_parts import base64_size, image_bytes, is_image_part, to_otel_part
+from inference_perf.apis.image_parts import (
+    DEFAULT_OMITTED_IMAGE_PLACEHOLDER,
+    base64_size,
+    image_bytes,
+    is_image_part,
+    to_otel_part,
+)
 from inference_perf.apis.response_errors import EmptyResponseError, InBandError, in_band_error
 from inference_perf.payloads import Image, Images, RequestMetrics, Text
 from inference_perf.apis.streaming_parser import finish_reason_of, parse_sse_stream
@@ -69,7 +75,6 @@ from inference_perf.apis.unary_response import ChatCompletionResponse
 from inference_perf.config import APIConfig, APIType, DataConfig, SessionReplayConfig
 from inference_perf.config.datagen.replay import (
     BadToolCallHandling,
-    OTelTraceReplayConfig,
     ToolChoiceMode,
     TruncatedOutputHandling,
 )
@@ -315,6 +320,9 @@ class WorkerSessionTracker:
         # A set (not a counter) makes drain accounting idempotent: an event that passes
         # through more than one terminal path is counted at most once.
         self._drained_events: Dict[str, Set[str]] = {}
+        # Per-session set of event_ids skipped before reaching the server (used by
+        # branch-isolated multi-root sessions to report accurate cancelled_events).
+        self._skipped_events: Dict[str, Set[str]] = {}
 
     def record_event_drained(self, session_id: str, event_id: str) -> int:
         """Mark one event as drained (terminal) and return the session's drained count.
@@ -327,12 +335,22 @@ class WorkerSessionTracker:
         drained.add(event_id)
         return len(drained)
 
+    def record_event_skipped(self, session_id: str, event_id: str) -> int:
+        """Mark one event as skipped before dispatch and return the session's skipped count."""
+        skipped = self._skipped_events.setdefault(session_id, set())
+        skipped.add(event_id)
+        return len(skipped)
+
+    def get_session_skipped_count(self, session_id: str) -> int:
+        return len(self._skipped_events.get(session_id, set()))
+
     def forget_session(self, session_id: str) -> None:
         """Drop all per-worker tracking for a session (called after eviction)."""
         self._event_completions.pop(session_id, None)
         self._failed_sessions.discard(session_id)
         self._session_failures.pop(session_id, None)
         self._drained_events.pop(session_id, None)
+        self._skipped_events.pop(session_id, None)
         self._recorded_substitution_event_ids.pop(session_id, None)
 
     def record_event_completed(self, session_id: str, event_id: str, completion_time: float) -> None:
@@ -533,6 +551,15 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
     # output; the recorded assistant messages are sent as-is. Predecessor wait
     # timing is still enforced.
     disable_output_substitution: bool = False
+    # When set, keep at most the newest N image parts on the wire by replacing
+    # older image parts with a short text placeholder right before dispatch,
+    # preserving live substituted assistant outputs in the preceding messages.
+    max_retained_images: Optional[int] = None
+    # When True (multi-root sessions such as parallel attempts_per_session),
+    # a failure cancels only causal DAG descendants (via EventFailedError) and
+    # lets independent sibling roots finish before emitting one session
+    # completion record once all events drain.
+    isolate_branch_failures: bool = False
     # Set by _build_messages_with_substitution when it calls record_failure
     # early (e.g. recorded fallback also malformed). Lets the caller pass the
     # right cause code and reason string to _fail_and_notify instead of a
@@ -547,7 +574,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         if self.reasoning_effort is not None:
             payload["reasoning_effort"] = self.reasoning_effort
 
-        if self.expected_output_is_tool_call and self.tool_definitions:
+        if not self.disable_output_substitution and self.expected_output_is_tool_call and self.tool_definitions:
             # A forced tool call MUST stop at its natural end-of-sequence: the model
             # emits the call and is done. ignore_eos=True (the load default, used to
             # make plain-text turns generate exactly N tokens) is WRONG here -- with
@@ -556,6 +583,11 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
             # arguments string until it hits max_tokens; replaying that malformed
             # assistant message 400s the next turn. So force ignore_eos=False for
             # ALL forced tool-call turns, regardless of override_tool_call_max_tokens.
+            #
+            # When disable_output_substitution=True (controlled A/B parity mode), live
+            # outputs are never fed into downstream turns, so we skip both the
+            # ignore_eos=False override and forced tool_choice (avoiding grammar-engine
+            # conflicts on xgrammar/outlines while preserving exact decode lengths).
             payload["ignore_eos"] = False
             if self.override_tool_call_max_tokens:
                 # The recorded output_tokens might come from a different model/tokenizer.
@@ -588,7 +620,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
                 #   a tool_choice that names a function not present in tools), or
                 # - there were multiple tool calls (vLLM only accepts one name at a time).
                 payload["tool_choice"] = "required"
-        elif self.tool_definitions:
+        elif not self.disable_output_substitution and self.tool_definitions:
             # PLAIN-TEXT turn that still advertises a tool catalog (the terminal
             # "answer" turn of a tool loop, or a round principal in a multi-turn
             # conversation). The recorded output here is a text answer, NOT a tool
@@ -613,6 +645,33 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
     def _extract_session_id(self) -> str:
         return self.event_id.split(":")[0] if ":" in self.event_id else self.event_id
 
+    def _emit_isolated_completion(self, session_id: str, completion_time: float) -> None:
+        """Emit one session completion record after every event of a multi-root session drains."""
+        if self.completion_queue is None:
+            return
+        session_failed = self.worker_tracker.is_session_failed(session_id)
+        completion_data: Dict[str, object] = {
+            "session_id": session_id,
+            "completion_time": completion_time,
+            "failed": session_failed,
+            "event_completion_times": self.worker_tracker.get_session_completion_times(session_id),
+        }
+        if session_failed:
+            recorded_failure = self.worker_tracker.get_session_failure(session_id)
+            cause, reason = recorded_failure or (SessionFailureCause.UNKNOWN.value, "session marked failed by worker")
+            completion_data["failure_cause"] = cause
+            completion_data["failure_reason"] = reason
+            completion_data["cancelled_events"] = self.worker_tracker.get_session_skipped_count(session_id)
+        recorded_subst_ids = self.worker_tracker.get_session_recorded_substitution_event_ids(session_id)
+        if recorded_subst_ids:
+            completion_data["recorded_substitution_event_ids"] = recorded_subst_ids
+            completion_data["n_recorded_substitutions"] = len(recorded_subst_ids)
+        try:
+            self.completion_queue.put_nowait(completion_data)
+            logger.debug(f"Pushed drained multi-root completion for session {session_id} (failed={session_failed})")
+        except Exception as e:
+            logger.error(f"Failed to push multi-root completion for session {session_id}: {e}")
+
     def _fail_and_notify(self, session_id: str, cause: SessionFailureCause, reason: str) -> None:
         """Mark this event and session as failed, notify the completion queue.
 
@@ -625,10 +684,11 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         self.skip_request = True
         was_already_failed = self.worker_tracker.is_session_failed(session_id)
         self.worker_tracker.mark_session_failed(session_id, cause, reason)
+        self.worker_tracker.record_event_skipped(session_id, self.event_id)
         self.registry.record_failure(self.event_id)
         logger.info(f"Event {self.event_id} skipping — {reason}")
 
-        if not was_already_failed and self.completion_queue is not None:
+        if not self.isolate_branch_failures and not was_already_failed and self.completion_queue is not None:
             completion_time = time.perf_counter()
             completed_so_far = self.worker_tracker.get_session_event_count(session_id)
             cancelled = self.total_events_in_session - completed_so_far - 1
@@ -648,7 +708,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
                 logger.error(f"Failed to push skip-failure notification for session {session_id}: {e}")
 
         # This event is now terminal (skipped). Count it toward the worker drain so the
-        # session is evicted once its last event drains.
+        # session emits its drained multi-root completion (if applicable) and evicts cleanly.
         self._mark_drained_and_maybe_evict(session_id)
 
     def skip_if_session_failed(self, context: str) -> bool:
@@ -658,6 +718,8 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         has failed it records this event's failure, sends any required session
         notification, and marks the event drained.
         """
+        if self.isolate_branch_failures:
+            return False
         session_id = self._extract_session_id()
         if not self.worker_tracker.is_session_failed(session_id):
             return False
@@ -669,7 +731,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         )
         return True
 
-    def _mark_drained_and_maybe_evict(self, session_id: str) -> None:
+    def _mark_drained_and_maybe_evict(self, session_id: str, completion_time: Optional[float] = None) -> None:
         """Record this event as drained on the worker; evict the session once all drain.
 
         Every event ends in exactly one terminal state on the worker — completed, skipped,
@@ -689,11 +751,48 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         the freed graph. (A session that fails mid-way still drains every event — the
         successors flow through the skip path and are counted here too.)
         """
-        if self.generator is None:
-            return
         drained = self.worker_tracker.record_event_drained(session_id, self.event_id)
         if drained >= self.total_events_in_session:
-            self.generator.evict_worker_session(session_id)
+            if self.isolate_branch_failures:
+                self._emit_isolated_completion(
+                    session_id, completion_time if completion_time is not None else time.perf_counter()
+                )
+            if self.generator is not None:
+                self.generator.evict_worker_session(session_id)
+
+    def _apply_runtime_image_retention(self) -> None:
+        """Retain at most ``self.max_retained_images`` newest image parts in ``self.messages``.
+
+        Runs right before dispatch (after live output substitution) so older images
+        are pruned without overwriting live assistant outputs with compile-time
+        placeholders. Preserves message count so downstream ``shared`` segment
+        slicing remains exact, and mutates the wire prefix at the pruned slot so
+        KV-cache invalidation is reproduced faithfully.
+        """
+        window = self.max_retained_images
+        if window is None:
+            return
+        positions: List[Tuple[int, int]] = []
+        for m_idx, msg in enumerate(self.messages):
+            if isinstance(msg.content, list):
+                for p_idx, part in enumerate(msg.content):
+                    if is_image_part(part):
+                        positions.append((m_idx, p_idx))
+        excess = len(positions) - window
+        if excess <= 0:
+            return
+        to_drop = set(positions[:excess])
+        updated: List[ChatMessage] = []
+        for m_idx, msg in enumerate(self.messages):
+            if isinstance(msg.content, list) and any((m_idx, p_idx) in to_drop for p_idx in range(len(msg.content))):
+                new_parts = [
+                    {"type": "text", "text": DEFAULT_OMITTED_IMAGE_PLACEHOLDER} if (m_idx, p_idx) in to_drop else part
+                    for p_idx, part in enumerate(msg.content)
+                ]
+                updated.append(msg.model_copy(update={"content": new_parts}))
+            else:
+                updated.append(msg)
+        self.messages = updated
 
     async def wait_for_predecessors_and_substitute(self) -> None:
         session_id = self._extract_session_id()
@@ -763,6 +862,9 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
                 for m in substituted
             ]
             logger.debug(f"Event {self.event_id} substitution/injection complete, {len(self.messages)} messages")
+
+        if self.max_retained_images is not None:
+            self._apply_runtime_image_retention()
 
     def _can_substitute_recorded(
         self,
@@ -1158,7 +1260,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
 
         completed_count = self.worker_tracker.get_session_event_count(session_id)
 
-        if completed_count == self.total_events_in_session:
+        if not self.isolate_branch_failures and completed_count == self.total_events_in_session:
             logger.debug(f"Session {session_id} completed all {self.total_events_in_session} events in worker")
 
             session_failed = self.worker_tracker.is_session_failed(session_id)
@@ -1193,7 +1295,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         # This event is now terminal (completed). Count it toward the worker drain and evict
         # the session once its last event drains. Done last: eviction clears worker_tracker
         # state for the session, so the completion-queue notification above must be built first.
-        self._mark_drained_and_maybe_evict(session_id)
+        self._mark_drained_and_maybe_evict(session_id, completion_time=completion_time)
 
     async def process_response(
         self,
@@ -1376,7 +1478,7 @@ class SessionChatCompletionAPIData(ChatCompletionAPIData):
         self.worker_tracker.mark_session_failed(session_id, SessionFailureCause.REQUEST_FAILED, failure_reason)
         self.registry.record_failure(self.event_id)
 
-        if not was_already_failed and self.completion_queue is not None:
+        if not self.isolate_branch_failures and not was_already_failed and self.completion_queue is not None:
             completion_time = time.perf_counter()
             completed_so_far = self.worker_tracker.get_session_event_count(session_id)
             cancelled = self.total_events_in_session - completed_so_far - 1
@@ -2350,6 +2452,19 @@ class ReplayGraphSessionGeneratorBase(SessionGenerator, LazyLoadDataMixin):
         if target_api == APIType.AnthropicMessages:
             api_data_class = SessionAnthropicMessagesAPIData
 
+        raw_truncated_handling = (
+            getattr(self.replay_config, "truncated_output_handling", TruncatedOutputHandling.NONE)
+            if self.replay_config
+            else TruncatedOutputHandling.NONE
+        )
+        truncated_handling = (
+            raw_truncated_handling
+            if isinstance(raw_truncated_handling, TruncatedOutputHandling)
+            else TruncatedOutputHandling.NONE
+        )
+        raw_disable_sub = getattr(self.replay_config, "disable_output_substitution", False) if self.replay_config else False
+        disable_sub = raw_disable_sub if isinstance(raw_disable_sub, bool) else False
+
         api_data = api_data_class(
             messages=chat_messages,
             max_tokens=max_tokens,
@@ -2382,12 +2497,10 @@ class ReplayGraphSessionGeneratorBase(SessionGenerator, LazyLoadDataMixin):
             bad_tool_call_handling=self.replay_config.bad_tool_call_handling
             if self.replay_config
             else BadToolCallHandling.NONE,
-            truncated_output_handling=self.replay_config.truncated_output_handling
-            if isinstance(self.replay_config, OTelTraceReplayConfig)
-            else TruncatedOutputHandling.NONE,
-            disable_output_substitution=getattr(self.replay_config, "disable_output_substitution", False)
-            if self.replay_config
-            else False,
+            truncated_output_handling=truncated_handling,
+            disable_output_substitution=disable_sub,
+            max_retained_images=gc.max_retained_images if gc else None,
+            isolate_branch_failures=bool(state and state.graph.isolate_branch_failures),
             # Back-reference so the event can evict this session from the worker once drained.
             generator=self,
         )

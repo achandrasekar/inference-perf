@@ -59,6 +59,21 @@ class CustomTokenizer:
         max_length = self.tokenizer.model_max_length
         return min(n, max_length) if 0 < max_length < VERY_LARGE_INTEGER else n
 
+    def count_tokens_unbounded(self, text: str, add_special_tokens: bool = True) -> int:
+        """Count tokens without capping at ``model_max_length``.
+
+        Used by long-context session builders (e.g. context compaction checks) so
+        tokenizers shipping a 32k ``model_max_length`` do not silently clip prompt
+        totals below higher compaction triggers. Falls back to ``count_tokens`` on
+        lightweight test subclasses that omit ``self.tokenizer``.
+        """
+        if text == "":
+            return 0
+        raw_tokenizer = getattr(self, "tokenizer", None)
+        if raw_tokenizer is None:
+            return self.count_tokens(text, add_special_tokens=add_special_tokens)
+        return len(raw_tokenizer(text, add_special_tokens=add_special_tokens, verbose=False).input_ids)
+
     def has_chat_template(self) -> bool:
         return getattr(self.tokenizer, "chat_template", None) is not None
 

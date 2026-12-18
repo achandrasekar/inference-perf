@@ -102,6 +102,10 @@ class GraphCall:
     # shared by duplicated sessions never retain the source session's identity.
     session_id_suffix: Optional[str] = None
     reasoning_effort: Optional[str] = None
+    # When set, keep at most the newest N image parts on the wire at replay time
+    # (older images are replaced with a text placeholder after live output
+    # substitution so live assistant turns remain intact).
+    max_retained_images: Optional[int] = None
 
 
 @dataclass
@@ -128,3 +132,7 @@ class ReplayGraph:
     events: Dict[str, GraphEvent]
     root_event_ids: List[str]
     source_file: str
+    # When True (e.g. parallel attempts_per_session > 1), a failure cancels only
+    # causal DAG descendants so independent sibling roots finish cleanly before
+    # emitting one session completion record when all events drain.
+    isolate_branch_failures: bool = False

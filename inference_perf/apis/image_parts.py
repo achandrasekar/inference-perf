@@ -23,7 +23,7 @@
 
 import hashlib
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 
 def split_data_url(url: str) -> Optional[Tuple[str, str]]:
@@ -161,3 +161,46 @@ def count_missing_images(value: Any) -> int:
     if is_image_part(value):
         return 0 if to_openai_image(value) else 1
     return sum(count_missing_images(item) for key, item in value.items() if key != "arguments")
+
+
+DEFAULT_OMITTED_IMAGE_PLACEHOLDER = "[Earlier screenshot omitted from context window.]"
+
+
+def apply_image_retention(
+    messages: Sequence[Mapping[str, object]],
+    window: Optional[int],
+    placeholder_text: str = DEFAULT_OMITTED_IMAGE_PLACEHOLDER,
+) -> List[Dict[str, object]]:
+    """Retain at most the ``window`` most recent image parts across ``messages``.
+
+    Older image parts are replaced in-place with a short text placeholder so the
+    message count stays identical (preserving replay-graph segment alignment)
+    while mutating the wire prefix at the exact pruned image position.
+    """
+    if window is None:
+        return [dict(msg) for msg in messages]
+    positions: List[Tuple[int, int]] = []
+    for m_idx, msg in enumerate(messages):
+        content = msg.get("content")
+        if isinstance(content, list):
+            for p_idx, part in enumerate(content):
+                if is_image_part(part):
+                    positions.append((m_idx, p_idx))
+    excess = len(positions) - window
+    if excess <= 0:
+        return [dict(msg) for msg in messages]
+    to_drop = set(positions[:excess])
+    pruned: List[Dict[str, object]] = []
+    for m_idx, msg in enumerate(messages):
+        msg_copy = dict(msg)
+        content = msg_copy.get("content")
+        if isinstance(content, list):
+            new_parts: List[object] = []
+            for p_idx, part in enumerate(content):
+                if (m_idx, p_idx) in to_drop:
+                    new_parts.append({"type": "text", "text": placeholder_text})
+                else:
+                    new_parts.append(part)
+            msg_copy["content"] = new_parts
+        pruned.append(msg_copy)
+    return pruned
