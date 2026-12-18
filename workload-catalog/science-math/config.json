@@ -1,0 +1,62 @@
+{
+  "input_sequence_length": {
+    "min": 3135,
+    "max": 48750,
+    "mean": 26883,
+    "standard_deviation": 11564,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 74,
+    "max": 7928,
+    "mean": 590,
+    "standard_deviation": 793,
+    "distribution_type": "log_normal"
+  },
+  "number_of_turns": {
+    "min": 9,
+    "max": 50,
+    "mean": 33.75,
+    "standard_deviation": 12.21,
+    "distribution_type": "log_normal"
+  },
+  "time_between_turns": {
+    "min": 2.0,
+    "max": 45.0,
+    "mean": 11.04,
+    "standard_deviation": 8.33,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 1800,
+    "max": 1800,
+    "mean": 1800,
+    "standard_deviation": 0,
+    "distribution_type": "normal"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 308,
+    "max": 7011,
+    "mean": 2026,
+    "standard_deviation": 1104,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "input_sequence_type_token_ratio": 0.03,
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "P/D disaggregation",
+      "KV cache offloading",
+      "Chunked prefill",
+      "Speculative decoding"
+    ],
+    "prefill_decode_ratio": 45.6,
+    "slos": {
+      "ttft_p95_ms": 6000,
+      "ttft_p95_ms_justification": "MLPerf Server non-interactive TTFT targets reach 6000 ms for frontier-scale models (llama3_1-405b.Server.ttft_latency = 6000 from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf, last updated 2026-02-06). Autonomous science, math, and kernel-RL agent steps execute multi-second sandbox, CAS/Lean, nvcc, or physics simulation calls between turns, so P95 <= 6000 ms protects end-to-end rollout throughput even under 5-way/8-way shared-prefix bursts and multimodal plot encoding.",
+      "itl_p99_ms": 100,
+      "itl_p99_ms_justification": "The MLPerf Server tier targets 80 - 200 ms per token (see *.Server.tpot_latency fields excluding *-interactive.Server.tpot_latency fields from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf, last updated 2026-02-06). Research mathematics proofs (up to 16,384 output tokens) and GPU kernel synthesis are decode-dominated and straggler-sensitive across synchronous RL rollout groups, so holding P99 ITL at 100 ms prevents tail stragglers from stalling rollout waves."
+    }
+  }
+}

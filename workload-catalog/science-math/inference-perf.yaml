@@ -1,0 +1,104 @@
+# Science & Math Primary Mixed Suite
+# Combines scientific research CLI workflows, frontier research mathematics, and GPU kernel
+# optimization agents with realistic tool observations, theme-scoped cross-session prefix
+# sharing, and sawtooth mid-loop context compaction (48k -> 14k).
+# Note: max_model_len is intentionally omitted because validate_max_model_len projects
+# worst-case uncompacted growth; context_compaction keeps live prompts comfortably <= 128k.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      num_sessions: 20
+    - concurrent_sessions: 8
+      num_sessions: 40
+    - concurrent_sessions: 16
+      num_sessions: 80
+    - concurrent_sessions: 24
+      num_sessions: 120
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 260
+    seed: 42
+    shared_system_prompt_len: 1800
+    system_head_scope: theme
+    theme_mix:
+      scientific_research_cli:
+        weight: 0.40
+      research_mathematics:
+        weight: 0.30
+      gpu_kernel_optimization:
+        weight: 0.30
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 3
+    tool_loop_depth:
+      type: uniform
+      min: 6
+      max: 16
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 9
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 2
+    input_tokens_per_turn:
+      type: lognormal
+      min: 400
+      max: 6000
+      mean: 1600
+      std_dev: 900
+    output_tokens_per_turn:
+      type: lognormal
+      min: 250
+      max: 12000
+      mean: 1800
+      std_dev: 1600
+    tool_result_tokens:
+      type: lognormal
+      min: 200
+      max: 4500
+      mean: 1200
+      std_dev: 750
+    tool_call_latency_sec:
+      type: lognormal
+      min: 2
+      max: 45
+      mean: 12
+      std_dev: 10
+    user_think_time_sec:
+      type: uniform
+      min: 3
+      max: 12
+    max_wait_ms: 45000
+    max_events_per_session: 128
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        mean: 48000
+      target_tokens:
+        type: fixed
+        mean: 14000
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

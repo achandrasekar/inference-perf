@@ -1,0 +1,80 @@
+# CUDA / Triton Kernel RL (KernelBench-style 8-way GRPO Rollouts)
+# Stresses 8-way shared-prefix rollout fan-out (32 to 128 live rollouts), high kernel-code
+# decode lengths, theme-scoped cross-session prefix sharing, and bimodal waits: fast syntax/AST
+# checks (1-3s, 55%) vs slow nvcc/Triton compile + NCU roofline profiling (9-30s, 45%).
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      num_sessions: 20
+    - concurrent_sessions: 8
+      num_sessions: 40
+    - concurrent_sessions: 16
+      num_sessions: 80
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 140
+    seed: 42
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    theme_mix:
+      gpu_kernel_optimization:
+        weight: 1.0
+    attempts_per_session: 8
+    turns_per_session:
+      type: fixed
+      mean: 1
+    tool_loop_depth:
+      type: uniform
+      min: 4
+      max: 10
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 9
+    parallel_tool_calls_per_step:
+      type: fixed
+      mean: 1
+    input_tokens_per_turn:
+      type: lognormal
+      min: 500
+      max: 4500
+      mean: 1600
+      std_dev: 800
+    output_tokens_per_turn:
+      type: lognormal
+      min: 300
+      max: 4800
+      mean: 1400
+      std_dev: 900
+    tool_result_tokens:
+      type: lognormal
+      min: 250
+      max: 4000
+      mean: 1200
+      std_dev: 750
+    tool_call_latency_sec: "Uniform(1.0, 3.0) + Binomial(1, 0.45) * Uniform(8.0, 27.0)"
+    max_wait_ms: 35000
+    max_events_per_session: 64
+    max_model_len: 131072
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

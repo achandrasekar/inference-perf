@@ -1,0 +1,120 @@
+# Scientific & Robotics Simulations (MuJoCo / Isaac / CFD Parameter Sweeps)
+# Stresses parallel sub-agent parameter sweep fan-out (2-4 workers, fanout_probability=0.5),
+# long simulator execution pauses (mean 25s, max 60s) testing KV-cache eviction/offloading,
+# occasional 720p rendered simulation frames (image_probability=0.35, 3-image runtime
+# retention window, root-only), and mid-loop context compaction (36k -> 10k).
+# Each stage carries max_stage_duration: 1800 as a 30-minute wall-clock safety bound.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      session_rate: 0.5
+      num_sessions: 20
+      max_stage_duration: 1800
+    - concurrent_sessions: 10
+      session_rate: 1.0
+      num_sessions: 50
+      max_stage_duration: 1800
+    - concurrent_sessions: 20
+      session_rate: 1.5
+      num_sessions: 100
+      max_stage_duration: 1800
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 170
+    seed: 42
+    shared_system_prompt_len: 1800
+    theme_mix:
+      scientific_research_cli:
+        weight: 1.0
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 3
+    fanout_probability: 0.5
+    sub_agents_per_spawn:
+      type: uniform
+      min: 2
+      max: 4
+    max_depth: 2
+    tool_loop_depth:
+      type: uniform
+      min: 4
+      max: 10
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 10
+    parallel_tool_calls_per_step:
+      type: fixed
+      mean: 1
+    input_tokens_per_turn:
+      type: lognormal
+      min: 400
+      max: 4000
+      mean: 1400
+      std_dev: 700
+    output_tokens_per_turn:
+      type: lognormal
+      min: 150
+      max: 2400
+      mean: 550
+      std_dev: 380
+    tool_result_tokens:
+      type: lognormal
+      min: 200
+      max: 3600
+      mean: 1100
+      std_dev: 650
+    tool_call_latency_sec:
+      type: lognormal
+      min: 5
+      max: 60
+      mean: 25
+      std_dev: 15
+    user_think_time_sec:
+      type: uniform
+      min: 3
+      max: 10
+    max_wait_ms: 60000
+    max_events_per_session: 512
+    multimodal:
+      image:
+        count:
+          type: fixed
+          mean: 1
+        resolutions: 720p
+        representation: png
+      max_retained_images: 3
+      attachment: user_followup
+      image_probability: 0.35
+      pin_resolution_per_session: true
+      include_subagents: false
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        mean: 36000
+      target_tokens:
+        type: fixed
+        mean: 10000
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

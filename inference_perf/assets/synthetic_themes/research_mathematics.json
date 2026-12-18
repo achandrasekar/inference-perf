@@ -1,0 +1,258 @@
+{
+  "name": "research_mathematics",
+  "system_prompt": "You are an autonomous research mathematics agent working on frontier theorem proving and rigorous analytic derivations. Combine deep mathematical reasoning with symbolic algebra (SymPy), Lean 4 kernel proof verification, literature theorem lookup, and high-precision counterexample search. Verify every lemma, edge case, and axiom dependency before writing the complete proof.",
+  "verbs": [
+    "Prove",
+    "Derive",
+    "Establish",
+    "Verify",
+    "Bound",
+    "Characterize"
+  ],
+  "entities": {
+    "conjecture": [
+      "zero-density-estimate-strip",
+      "spectral-gap-cayley-expander",
+      "subconvexity-l-function-twist",
+      "p-adic-cohomology-vanishing",
+      "diophantine-approximation-exponent",
+      "sobolev-embedding-sharp-constant"
+    ],
+    "lemma_file": [
+      "proofs/AnalyticBounds.lean",
+      "proofs/SpectralGap.lean",
+      "proofs/MellinInversion.lean",
+      "proofs/SieveWeights.lean",
+      "proofs/CohomologyExact.lean",
+      "proofs/VariationalLower.lean"
+    ],
+    "theorem_ref": [
+      "Lemma_4_2_LargeSieve",
+      "Thm_2_7_WeylDifferencing",
+      "Prop_5_1_PoincareDuality",
+      "Cor_3_4_HadamardThreeLines",
+      "Thm_6_3_ParsevalPlancherel",
+      "Lemma_1_9_SelbergIdentity"
+    ],
+    "space": [
+      "H1_Sobolev_Torus",
+      "L2_Automorphic_Quotient",
+      "SL2Z_UpperHalfPlane",
+      "Qp_Etale_Site",
+      "Schwartz_Tempered_Dual",
+      "Bergman_Weighted_Disk"
+    ],
+    "invariant": [
+      "exponent_theta",
+      "conductor_q",
+      "spectral_eigenvalue_lambda1",
+      "discriminant_delta",
+      "rank_bound_r",
+      "hausdorff_dimension_s"
+    ]
+  },
+  "tool_names": [
+    "sympy_eval",
+    "lean4_check_proof",
+    "lookup_theorem",
+    "search_counterexamples",
+    "verify_numeric_bound",
+    "read_proof_file",
+    "check_proof_dependencies",
+    "simplify_asymptotics",
+    "write_derivation"
+  ],
+  "tool_descriptions": {
+    "sympy_eval": "Evaluate a symbolic algebra script using SymPy (series expansions, contour residues, algebraic simplifications, exact rational identities, or determinant factorizations) and return exact symbolic output and runtime.",
+    "lean4_check_proof": "Compile and type-check a Lean 4 proof script against Mathlib, returning kernel verification status, remaining tactic goals, any unsolved sorry placeholders, and compiler diagnostics.",
+    "lookup_theorem": "Search Mathlib declarations and indexed mathematical reference monographs for theorems, lemmas, and exact hypotheses matching a query, returning citations and formal signatures.",
+    "search_counterexamples": "Search finite parameter grids, small primes, low-rank matrices, or boundary regimes to test whether a candidate intermediate inequality or sub-lemma admits a counterexample before investing in a formal proof.",
+    "verify_numeric_bound": "Evaluate rigorous arbitrary-precision interval arithmetic (mpmath/Arb) to verify explicit numerical inequalities, tail integrals, or spectral bounds at high precision.",
+    "read_proof_file": "Read an existing Lean 4 module or structured proof draft from the workspace and return numbered lines for inspection.",
+    "check_proof_dependencies": "Run Lean 4 print-axioms and dependency inspection on a verified theorem to confirm zero sorry placeholders and report which foundational axioms are used.",
+    "simplify_asymptotics": "Compute stationary-phase, Mellin inversion, or Euler-Maclaurin asymptotic expansions and explicit error-term exponents for analytic bounds.",
+    "write_derivation": "Write the finalized human-readable mathematical proof and derivation writeup linking all verified sub-lemmas and Lean 4 formalizations."
+  },
+  "tool_parameters": {
+    "sympy_eval": {
+      "type": "object",
+      "properties": {
+        "conjecture": {
+          "type": "string",
+          "description": "Problem or conjecture context for the symbolic computation."
+        },
+        "code": {
+          "type": "string",
+          "description": "SymPy Python script to evaluate symbolically.",
+          "x-payload-tokens": 700
+        }
+      },
+      "required": ["conjecture", "code"]
+    },
+    "lean4_check_proof": {
+      "type": "object",
+      "properties": {
+        "lemma_file": {
+          "type": "string",
+          "description": "Workspace path of the Lean 4 file to type-check."
+        },
+        "code": {
+          "type": "string",
+          "description": "Complete Lean 4 proof source to verify with lake/lean.",
+          "x-payload-tokens": 950
+        }
+      },
+      "required": ["lemma_file", "code"]
+    },
+    "lookup_theorem": {
+      "type": "object",
+      "properties": {
+        "theorem_ref": {
+          "type": "string",
+          "description": "Theorem identifier or search key in Mathlib / reference literature."
+        },
+        "space": {
+          "type": "string",
+          "description": "Ambient mathematical space or category."
+        }
+      },
+      "required": ["theorem_ref", "space"]
+    },
+    "search_counterexamples": {
+      "type": "object",
+      "properties": {
+        "conjecture": {
+          "type": "string",
+          "description": "Candidate lemma or inequality to falsify."
+        },
+        "invariant": {
+          "type": "string",
+          "description": "Primary parameter or invariant varied during the search."
+        },
+        "max_bound": {
+          "type": "integer",
+          "description": "Upper search bound for discrete parameter enumeration."
+        }
+      },
+      "required": ["conjecture", "invariant", "max_bound"]
+    },
+    "verify_numeric_bound": {
+      "type": "object",
+      "properties": {
+        "conjecture": {
+          "type": "string",
+          "description": "Target inequality context."
+        },
+        "invariant": {
+          "type": "string",
+          "description": "Numerical constant or exponent being bounded."
+        },
+        "precision_bits": {
+          "type": "integer",
+          "description": "Binary precision bits for interval arithmetic."
+        }
+      },
+      "required": ["conjecture", "invariant", "precision_bits"]
+    },
+    "read_proof_file": {
+      "type": "object",
+      "properties": {
+        "lemma_file": {
+          "type": "string",
+          "description": "Path to the Lean 4 proof file to read."
+        }
+      },
+      "required": ["lemma_file"]
+    },
+    "check_proof_dependencies": {
+      "type": "object",
+      "properties": {
+        "lemma_file": {
+          "type": "string",
+          "description": "Lean 4 module path to audit for sorry and axioms."
+        },
+        "theorem_ref": {
+          "type": "string",
+          "description": "Declaration name to audit."
+        }
+      },
+      "required": ["lemma_file", "theorem_ref"]
+    },
+    "simplify_asymptotics": {
+      "type": "object",
+      "properties": {
+        "space": {
+          "type": "string",
+          "description": "Function space or analytic domain."
+        },
+        "invariant": {
+          "type": "string",
+          "description": "Asymptotic scaling parameter."
+        }
+      },
+      "required": ["space", "invariant"]
+    },
+    "write_derivation": {
+      "type": "object",
+      "properties": {
+        "conjecture": {
+          "type": "string",
+          "description": "Conjecture or theorem being proved."
+        },
+        "body": {
+          "type": "string",
+          "description": "Complete mathematical derivation and proof text.",
+          "x-payload-tokens": 1200
+        }
+      },
+      "required": ["conjecture", "body"]
+    }
+  },
+  "result_templates": {
+    "sympy_eval": "sympy_eval ({conjecture}) completed in {dur0}ms:\n  simplified_expr: (1 - 2*theta) / (4*q) + O(q^(-3/2))\n  series_terms={count0}  exact_rational_match=true  discriminant_factor={n0}",
+    "lean4_check_proof": "lake env lean {lemma_file} (elapsed {dur0}ms):\n  module: {lemma_file}\n  status: 1 open subgoal remaining at line {n0} (sorry_count=0)\n  tactic_state:\n    h_space : IsComplete {space}\n    h_inv : 0 < {invariant}\n    |- norm (T f) <= C * norm f",
+    "lookup_theorem": "lookup_theorem query={theorem_ref} in {space} ({count0} matches):\n  1. Mathlib.Analysis.{theorem_ref} -- hypotheses: measurable, L2-integrable on {space}\n  2. Monograph Sec. {n0}.{n1}: explicit constant bound for {invariant} with tail decay O(N^(-2))",
+    "search_counterexamples": "counterexample_search for {conjecture} varying {invariant} (tested {count0} cases in {dur0}ms):\n  counterexamples_found=0  tightest_margin=0.00{n0}\n  extremal_witness: {invariant}={n1} on {space}",
+    "verify_numeric_bound": "arb interval verification ({conjecture}, {invariant}, 256-bit):\n  enclosure: [0.249{n0}, 0.250{n1}]  width=1.2e-74\n  inequality_verified=true  confidence_pct={pct0}%  elapsed={dur0}ms",
+    "read_proof_file": "{lemma_file} ({count0} lines):\n   {n0} | import Mathlib.Analysis.Fourier.AddCircle\n   {n1} | import Mathlib.MeasureTheory.Integral.Bochner\n   {n2} | theorem {theorem_ref} (h : 0 < {invariant}) :\n   {n3} |     Exists (fun C => 0 < C /\\ norm_bound C {invariant}) := by\n   {n4} |   have h1 := main_sieve_estimate h",
+    "check_proof_dependencies": "axiom audit for {theorem_ref} in {lemma_file} at {t0}:\n  axioms: [propext, Classical.choice, Quot.sound]\n  sorry_count=0  custom_axioms=0  verification_pct={pct0}%",
+    "simplify_asymptotics": "asymptotic expansion on {space} in {invariant} ({dur0}ms):\n  leading_term: C0 * ({invariant})^(1/2) * log({invariant})\n  remainder_order: O(({invariant})^(1/3 + eps))  stationary_points={count0}",
+    "write_derivation": "derivation saved for {conjecture}: {n0} words, {count0} lemmas linked ({theorem_ref}, {lemma_file}) at {t0}.",
+    "default": "math verification result for {conjecture} ({theorem_ref}): status=ok witness={n0} at {t0}"
+  },
+  "objective_template": "{verb} {conjecture} on {space}: establish the sharp bound on {invariant} using {theorem_ref}, check intermediate steps in {lemma_file}, and write a complete proof.",
+  "followup_templates": [
+    "does the constant in {theorem_ref} stay uniform as {invariant} grows unboundedly on {space}?",
+    "can you eliminate the remaining subgoal in {lemma_file} without introducing any extra hypotheses on {conjecture}?",
+    "have you tested small extremal values of {invariant} for counterexamples to the auxiliary bound?",
+    "please audit {lemma_file} for sorry placeholders and tighten the final error exponent for {conjecture}."
+  ],
+  "followup_connectives": [
+    "Following up, ",
+    "Next, ",
+    "Checking rigor, ",
+    "One more step — "
+  ],
+  "intro_doc_templates": [
+    "----- RESEARCH MATHEMATICS PROBLEM STATEMENT ({conjecture}) -----\nassigned: {t0}   ambient_space: {space}   key_invariant: {invariant}\nreference_lemma: {theorem_ref}   formal_target: {lemma_file}\n\nProblem:\nEstablish an unconditional sharp bound for {conjecture} over {space} in terms\nof {invariant}. Prior literature ({theorem_ref}) achieves exponent 1/2 + eps;\nshow that combining dyadic decomposition with spectral orthogonality reduces\nthe error exponent while keeping all implicit constants effective.\n\nVerification Requirements:\n  - Confirm all symbolic identities with sympy_eval.\n  - Verify boundary cases with search_counterexamples ({count0} samples).\n  - Formalize core lemmas cleanly in {lemma_file} with zero sorry axioms.\n-------------------------------------------------------------------\n",
+    "FORMALIZATION & PROOF BRIEF — {conjecture}\ntimestamp: {t0}   lean_module: {lemma_file}   space: {space}\n\nContext:\nAn earlier proof draft of {conjecture} relied on an unverified truncation\nstep for {invariant}. Re-derive the remainder estimate via Mellin inversion\nand {theorem_ref}, verify the numerical enclosure to 256-bit precision, and\nproduce a kernel-checked Lean 4 proof in {lemma_file} plus a full derivation.\n"
+  ],
+  "filler_templates": [
+    "{t0} INFO  lean4 typecheck file={lemma_file} decl={theorem_ref} goals={count0} elapsed_ms={dur0}",
+    "{t0} DEBUG sympy simplify conjecture={conjecture} terms={count0} degree={n0} ms={ms0}",
+    "{t0} INFO  arb_interval invariant={invariant} precision=256bit verified=true margin=1.0e-{n0}",
+    "{t0} INFO  counterexample_scan space={space} checked={count0} failures=0 elapsed_ms={dur0}",
+    "{t0} DEBUG mathlib_search ref={theorem_ref} hits={count0} score_pct={pct0}%",
+    "{t0} INFO  asymptotic_term space={space} invariant={invariant} order=O(X^(-{n0}/12))",
+    "{t0} INFO  axiom_check file={lemma_file} sorry=0 propext=true choice=true",
+    "{t0} DEBUG tactic_step line={n0} goal_count={count0} linarith_ms={ms0}"
+  ],
+  "payload_templates": [
+    "import sympy as sp\nq, theta, eps = sp.symbols('q theta eps', positive=True)\nexpr = sp.simplify((q**(sp.Rational(1, 2) - theta) + q**(sp.Rational(1, 3) + eps)) / q**(sp.Rational(1, 2)))\nseries_exp = sp.series(expr, q, sp.oo, 4)\nprint(series_exp)\n",
+    "import Mathlib.Analysis.SpecialFunctions.Log.Basic\nimport Mathlib.MeasureTheory.Integral.Bochner\n\nlemma auxiliary_dyadic_bound (N : Nat) (hN : 2 <= N) (delta : Real) (hd : 0 < delta) :\n    (N : Real) ^ (-(1 : Real) / 2) <= (1 : Real) / Real.sqrt (N : Real) := by\n  have hpos : (0 : Real) < (N : Real) := by positivity\n  rw [Real.rpow_neg hpos.le, Real.sqrt_eq_rpow]\n  simp [one_div]\n",
+    "Proof Step 1 (Dyadic Decomposition): Partition the summation range into dyadic blocks M <= n < 2*M where M = 2^k. Apply smooth weight w(n / M) with compact support in [1/2, 5/2] and bounded derivatives of order j <= 4. By summation by parts and {theorem_ref}, the off-diagonal contribution cancels up to O(M^(-1/2 + eps)).\n",
+    "Proof Step 2 (Spectral Orthogonality on {space}): Expand the bilinear form in an orthonormal eigenbasis of the Laplacian on {space}. Using the lower bound on {invariant} and Cauchy-Schwarz across the spectral window, each dyadic shell contributes at most C * ({invariant})^(-1/2) * log({invariant}), yielding convergence of the full sum.\n",
+    "Proof Step 3 (Closure & Effective Constants): Summing the geometric decay over k >= 0 and combining with the 256-bit interval bound for the finite head k < 6 completes the proof of {conjecture} with zero unverified hypotheses and clean kernel verification in {lemma_file}.\n"
+  ],
+  "compaction_summary_template": "{verb} {conjecture} on {space} (invariant {invariant}, reference {theorem_ref}, Lean module {lemma_file}). So far: ran {tool_a}, {tool_b}, and {tool_c}; verified symbolic reductions, ruled out small counterexamples, and narrowed the remaining proof obligations. Continuing to close the final subgoals and complete the formal derivation."
+}

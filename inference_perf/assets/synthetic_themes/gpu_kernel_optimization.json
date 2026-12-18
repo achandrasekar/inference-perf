@@ -1,0 +1,268 @@
+{
+  "name": "gpu_kernel_optimization",
+  "system_prompt": "You are an autonomous GPU kernel optimization agent authoring high-performance CUDA C++ and Triton kernels to accelerate PyTorch reference operators. Inspect tensor layouts and tolerances, write fused vectorized kernels, compile with nvcc or Triton, verify strict numerical parity, profile hardware roofline metrics with Nsight Compute (NCU), eliminate register spills and shared-memory bank conflicts, and iterate until achieving peak hardware utilization.",
+  "verbs": [
+    "Optimize",
+    "Fuse",
+    "Vectorize",
+    "Accelerate",
+    "Tune",
+    "Specialize"
+  ],
+  "entities": {
+    "kernel_name": [
+      "fused_rmsnorm_silu_gemm",
+      "flash_decoding_gqa_kv",
+      "paged_attn_fp8_block",
+      "fused_moe_router_scatter",
+      "chunked_ssm_scan_fwd",
+      "fused_cross_entropy_logsumexp"
+    ],
+    "kernel_file": [
+      "kernels/fused_rmsnorm_triton.py",
+      "kernels/flash_gqa_cuda.cu",
+      "kernels/paged_kv_fp8.cu",
+      "kernels/moe_dispatch_triton.py",
+      "kernels/ssm_scan_warp.cu",
+      "kernels/fused_ce_triton.py"
+    ],
+    "ref_op": [
+      "torch.nn.functional.scaled_dot_product_attention",
+      "ref_rmsnorm_swiglu",
+      "ref_paged_attention_v2",
+      "ref_moe_grouped_gemm",
+      "ref_selective_scan",
+      "ref_chunked_cross_entropy"
+    ],
+    "arch": [
+      "sm_90a_hopper",
+      "sm_89_ada",
+      "sm_100_blackwell",
+      "sm_80_ampere"
+    ],
+    "bottleneck": [
+      "hbm_memory_bandwidth",
+      "shared_memory_bank_conflicts",
+      "register_spill_local_mem",
+      "warp_stall_long_scoreboard",
+      "tensor_core_underutilization",
+      "l2_cache_thrashing"
+    ]
+  },
+  "tool_names": [
+    "read_reference_op",
+    "write_triton_kernel",
+    "write_cuda_kernel",
+    "compile_kernel",
+    "run_correctness_check",
+    "run_ncu_roofline",
+    "inspect_ptx_sass",
+    "run_latency_benchmark",
+    "submit_best_kernel"
+  ],
+  "tool_descriptions": {
+    "read_reference_op": "Read the PyTorch reference implementation, input/output tensor shapes, dtypes (bf16/fp16/fp8), memory strides, and absolute/relative numerical parity tolerances for the target kernel.",
+    "write_triton_kernel": "Write or update a Triton JIT kernel file including block tiling, vectorized pointer arithmetic, shared-memory pipelining stages, and autotune configuration sweep.",
+    "write_cuda_kernel": "Write or update a CUDA C++ / CUTLASS kernel source file with vectorized loads, warp-shuffle reductions, shared-memory swizzling, and PyTorch extension bindings.",
+    "compile_kernel": "Compile a CUDA C++ source file with nvcc or JIT-compile a Triton kernel for the target SM architecture, reporting compiler warnings, register usage per thread, static/dynamic shared memory bytes, and compile duration.",
+    "run_correctness_check": "Run numerical parity verification comparing the compiled kernel against the PyTorch reference across edge-case shapes, non-power-of-two strides, and random seeds, reporting max_abs_err, max_rel_err, and NaN/Inf status.",
+    "run_ncu_roofline": "Profile the compiled kernel under Nsight Compute (ncu) to measure achieved HBM bandwidth, compute throughput (TFLOP/s), SM occupancy, L2 hit rate, shared-memory bank conflicts, and top warp stall reasons.",
+    "inspect_ptx_sass": "Disassemble and inspect PTX/SASS output for register pressure, local memory stack spills (stl/ldl), predicate usage, async copy (cp.async / TMA) instructions, and warp-group MMA utilization.",
+    "run_latency_benchmark": "Benchmark CUDA-graph-captured kernel latency using triton.testing.do_bench / CUDA events across batch and sequence regimes and compute speedup over the PyTorch baseline.",
+    "submit_best_kernel": "Record the winning verified kernel implementation along with its correctness parity report, hardware roofline efficiency, and measured speedup."
+  },
+  "tool_parameters": {
+    "read_reference_op": {
+      "type": "object",
+      "properties": {
+        "kernel_name": {
+          "type": "string",
+          "description": "Target kernel benchmark identifier."
+        },
+        "ref_op": {
+          "type": "string",
+          "description": "PyTorch reference operator name."
+        }
+      },
+      "required": ["kernel_name", "ref_op"]
+    },
+    "write_triton_kernel": {
+      "type": "object",
+      "properties": {
+        "kernel_file": {
+          "type": "string",
+          "description": "Destination Python file path for the Triton kernel."
+        },
+        "code": {
+          "type": "string",
+          "description": "Complete Triton kernel source code and launch wrapper.",
+          "x-payload-tokens": 750
+        }
+      },
+      "required": ["kernel_file", "code"]
+    },
+    "write_cuda_kernel": {
+      "type": "object",
+      "properties": {
+        "kernel_file": {
+          "type": "string",
+          "description": "Destination CUDA C++ source file path."
+        },
+        "code": {
+          "type": "string",
+          "description": "CUDA C++ kernel source and extension bindings.",
+          "x-payload-tokens": 850
+        }
+      },
+      "required": ["kernel_file", "code"]
+    },
+    "compile_kernel": {
+      "type": "object",
+      "properties": {
+        "kernel_file": {
+          "type": "string",
+          "description": "Path to the Triton or CUDA kernel file to compile."
+        },
+        "arch": {
+          "type": "string",
+          "description": "Target GPU SM architecture."
+        },
+        "max_regs": {
+          "type": "integer",
+          "description": "Optional maxrregcount compiler cap."
+        }
+      },
+      "required": ["kernel_file", "arch"]
+    },
+    "run_correctness_check": {
+      "type": "object",
+      "properties": {
+        "kernel_name": {
+          "type": "string",
+          "description": "Compiled kernel name to verify."
+        },
+        "ref_op": {
+          "type": "string",
+          "description": "Reference PyTorch operator for parity check."
+        },
+        "dtype": {
+          "type": "string",
+          "enum": ["bfloat16", "float16", "float32", "float8_e4m3fn"],
+          "description": "Tensor precision under test."
+        }
+      },
+      "required": ["kernel_name", "ref_op", "dtype"]
+    },
+    "run_ncu_roofline": {
+      "type": "object",
+      "properties": {
+        "kernel_name": {
+          "type": "string",
+          "description": "Kernel identifier to profile under Nsight Compute."
+        },
+        "arch": {
+          "type": "string",
+          "description": "Target GPU architecture."
+        },
+        "bottleneck": {
+          "type": "string",
+          "description": "Suspected hardware bottleneck section to collect detailed counters for."
+        }
+      },
+      "required": ["kernel_name", "arch"]
+    },
+    "inspect_ptx_sass": {
+      "type": "object",
+      "properties": {
+        "kernel_file": {
+          "type": "string",
+          "description": "Compiled kernel source path whose PTX/SASS to inspect."
+        },
+        "arch": {
+          "type": "string",
+          "description": "Target SM architecture."
+        }
+      },
+      "required": ["kernel_file", "arch"]
+    },
+    "run_latency_benchmark": {
+      "type": "object",
+      "properties": {
+        "kernel_name": {
+          "type": "string",
+          "description": "Kernel name to benchmark."
+        },
+        "batch_size": {
+          "type": "integer",
+          "description": "Batch size for latency measurement."
+        },
+        "seq_len": {
+          "type": "integer",
+          "description": "Sequence length for latency measurement."
+        }
+      },
+      "required": ["kernel_name", "batch_size", "seq_len"]
+    },
+    "submit_best_kernel": {
+      "type": "object",
+      "properties": {
+        "kernel_name": {
+          "type": "string",
+          "description": "Optimized kernel identifier."
+        },
+        "body": {
+          "type": "string",
+          "description": "Optimization report summarizing roofline gains and parity results.",
+          "x-payload-tokens": 600
+        }
+      },
+      "required": ["kernel_name", "body"]
+    }
+  },
+  "result_templates": {
+    "read_reference_op": "reference_op {ref_op} for {kernel_name}:\n  input_shape=(32, 4096, 4096)  dtype=bfloat16  layout=contiguous\n  tolerance: atol=1e-2 rtol=1e-2  baseline_latency_us={n0}\n  known_bottleneck={bottleneck}  target_arch={arch}",
+    "write_triton_kernel": "wrote Triton kernel {kernel_file} ({n0} bytes, {count0} lines) for {kernel_name} at {t0}\n  autotune_configs=12  ast_check=OK",
+    "write_cuda_kernel": "wrote CUDA C++ kernel {kernel_file} ({n0} bytes, {count0} lines) for {kernel_name} at {t0}\n  vector_width=float4  cuda_graph_safe=true",
+    "compile_kernel": "compile {kernel_file} target={arch} completed in {dur0}ms:\n  ptxas info: Used {count0} registers, 49152 bytes smem, 0 bytes spill stores, 0 bytes spill loads\n  warnings=0  errors=0  exit_code=0",
+    "run_correctness_check": "correctness_check {kernel_name} vs {ref_op} ({count0} shapes tested):\n  all_passed=true  nan_count=0  inf_count=0\n  max_abs_err=0.000{n0}  max_rel_err_pct={err_pct}%  elapsed={dur0}ms",
+    "run_ncu_roofline": "ncu roofline report for {kernel_name} on {arch} (elapsed {dur0}ms):\n  dram_bw_pct={pct0}%  sm_occupancy_pct={occupancy_pct}%  l2_hit_ratio={hit_ratio0}%\n  achieved_tflops={n0}.{n1}  top_stall={bottleneck} ({err_pct}% of active cycles)\n  bank_conflicts_per_req=0.0{n2}  uncoalesced_sectors=0",
+    "inspect_ptx_sass": "ptx/sass inspection for {kernel_file} ({arch}):\n  regs_per_thread={count0}  stack_frame_bytes=0  stl_count=0  ldl_count=0\n  cp_async_ops={count1}  wgmma_ops={count2}  bar_sync_ops={n0}",
+    "run_latency_benchmark": "latency_benchmark {kernel_name} on {arch} at {t0}:\n  p50_ms={p50_ms}  p99_ms={p99_ms}  baseline_ms={ms0}\n  speedup=2.{n0}x  roofline_efficiency_pct={pct0}%  cuda_graph_replay=OK",
+    "submit_best_kernel": "submitted {kernel_name} ({kernel_file}) for {arch} at {t0}: parity=PASS roofline_pct={pct0}% speedup=2.{n0}x",
+    "default": "kernel_eval result for {kernel_name} ({arch}): status=ok metric={n0} at {t0}"
+  },
+  "objective_template": "{verb} {kernel_name} against {ref_op} on {arch}: eliminate {bottleneck} in {kernel_file}, pass numerical parity checks, and maximize NCU roofline throughput.",
+  "followup_templates": [
+    "did eliminating {bottleneck} in {kernel_file} remove all local-memory register spills on {arch}?",
+    "can you re-profile {kernel_name} with run_ncu_roofline after adjusting BLOCK_M and num_stages?",
+    "does {kernel_name} still match {ref_op} on non-power-of-two sequence lengths and ragged batches?",
+    "what is the achieved HBM bandwidth and speedup of {kernel_file} under CUDA Graph capture on {arch}?"
+  ],
+  "followup_connectives": [
+    "Following up, ",
+    "Next, ",
+    "Iterating on the profile, ",
+    "Also, "
+  ],
+  "intro_doc_templates": [
+    "----- GPU KERNEL OPTIMIZATION TASK ({kernel_name}) -----\ntarget_arch: {arch}   opened: {t0}   reference: {ref_op}\ncandidate_file: {kernel_file}   primary_bottleneck: {bottleneck}\n\nBenchmark Specification:\nAuthor a fused Triton or CUDA C++ implementation of {kernel_name} that matches\n{ref_op} within bfloat16/float16 numerical tolerances (atol=1e-2, rtol=1e-2)\nwhile beating the PyTorch eager and torch.compile baselines on {arch}.\nBaseline NCU profile shows HBM utilization at {err_pct}% due to {bottleneck}.\nTarget: zero register spills, CUDA Graph safety, and >{pct0}% roofline efficiency.\n----------------------------------------------------------\n",
+    "KERNEL RL ROLLOUT SPECIFICATION — {kernel_name}\narch: {arch}   timestamp: {t0}   baseline_op: {ref_op}\n\nGoal:\nWrite {kernel_file}, compile for {arch}, verify correctness across {count0}\nshape permutations, and optimize tile geometry (BLOCK_M, BLOCK_N, BLOCK_K,\nnum_warps, num_stages) using Nsight Compute roofline telemetry to resolve\n{bottleneck}. Baseline kernel latency: {ms0}us.\n"
+  ],
+  "filler_templates": [
+    "{t0} INFO  nvcc arch={arch} file={kernel_file} regs={count0} smem_kb=48 spill=0 compile_ms={dur0}",
+    "{t0} INFO  ncu kernel={kernel_name} dram_bw_pct={pct0}% occupancy_pct={occupancy_pct}% stall={bottleneck}",
+    "{t0} DEBUG parity kernel={kernel_name} ref={ref_op} max_abs_err=0.000{n0} err_pct={err_pct}%",
+    "{t0} INFO  triton_autotune block_m=128 block_n=64 block_k=64 stages=4 warps=8 lat_ms={ms0}",
+    "{t0} DEBUG sass_audit file={kernel_file} stl=0 ldl=0 cp_async={count0} mma_sync={count1}",
+    "{t0} INFO  bench kernel={kernel_name} p50_ms={p50_ms} p99_ms={p99_ms} speedup=2.{n0}x",
+    "{t0} DEBUG l2_cache arch={arch} hit_ratio={hit_ratio0}% sector_efficiency_pct={pct0}%",
+    "{t0} INFO  cuda_graph kernel={kernel_name} capture_ok=true replay_iters={count0} dur_ms={dur0}"
+  ],
+  "payload_templates": [
+    "import triton\nimport triton.language as tl\n\n@triton.jit\ndef fused_norm_silu_kernel(x_ptr, w_ptr, out_ptr, stride_x, n_cols, eps, BLOCK_N: tl.constexpr):\n    row_idx = tl.program_id(0)\n    cols = tl.arange(0, BLOCK_N)\n    mask = cols < n_cols\n    x = tl.load(x_ptr + row_idx * stride_x + cols, mask=mask, other=0.0).to(tl.float32)\n    w = tl.load(w_ptr + cols, mask=mask, other=1.0).to(tl.float32)\n    var = tl.sum(x * x, axis=0) / n_cols\n    inv_rms = tl.rsqrt(var + eps)\n    normed = x * inv_rms * w\n    activated = normed * tl.sigmoid(normed)\n    tl.store(out_ptr + row_idx * stride_x + cols, activated.to(tl.bfloat16), mask=mask)\n",
+    "@triton.jit\ndef flash_gqa_decode_kernel(q_ptr, k_ptr, v_ptr, out_ptr, sm_scale, seq_len, BLOCK_N: tl.constexpr, HEAD_DIM: tl.constexpr):\n    pid_b = tl.program_id(0)\n    pid_h = tl.program_id(1)\n    offs_d = tl.arange(0, HEAD_DIM)\n    q = tl.load(q_ptr + pid_b * HEAD_DIM + offs_d).to(tl.float32)\n    m_i = -float('inf')\n    l_i = 0.0\n    acc = tl.zeros([HEAD_DIM], dtype=tl.float32)\n    for start_n in range(0, seq_len, BLOCK_N):\n        offs_n = start_n + tl.arange(0, BLOCK_N)\n        mask_n = offs_n < seq_len\n        k = tl.load(k_ptr + offs_n[:, None] * HEAD_DIM + offs_d[None, :], mask=mask_n[:, None], other=0.0)\n        qk = tl.sum(k * q[None, :], axis=1) * sm_scale\n        m_new = tl.maximum(m_i, tl.max(qk, axis=0))\n        p = tl.exp(qk - m_new)\n        alpha = tl.exp(m_i - m_new)\n        l_i = l_i * alpha + tl.sum(p, axis=0)\n        v = tl.load(v_ptr + offs_n[:, None] * HEAD_DIM + offs_d[None, :], mask=mask_n[:, None], other=0.0)\n        acc = acc * alpha + tl.sum(p[:, None] * v, axis=0)\n        m_i = m_new\n    tl.store(out_ptr + pid_b * HEAD_DIM + offs_d, (acc / l_i).to(tl.bfloat16))\n",
+    "# Roofline tuning notes for {kernel_name} on {arch}\n# Vectorized 128-bit loads resolve {bottleneck} and keep shared memory swizzled across 32 banks.\n# Target reference op: {ref_op} in {kernel_file} with zero register spills and CUDA Graph capture.\n",
+    "def launch_fused_kernel(x, weight, eps=1e-6):\n    n_rows, n_cols = x.shape\n    out = torch.empty_like(x)\n    block_n = triton.next_power_of_2(n_cols)\n    grid = (n_rows,)\n    fused_norm_silu_kernel[grid](x, weight, out, x.stride(0), n_cols, eps, BLOCK_N=block_n, num_warps=8, num_stages=3)\n    return out\n"
+  ],
+  "compaction_summary_template": "{verb} {kernel_name} against {ref_op} on {arch} (file {kernel_file}, bottleneck {bottleneck}). So far: ran {tool_a}, {tool_b}, and {tool_c}; compiled candidate kernels, checked numerical parity, and collected NCU roofline telemetry. Continuing to tune tile sizes and memory pipelining for peak throughput."
+}

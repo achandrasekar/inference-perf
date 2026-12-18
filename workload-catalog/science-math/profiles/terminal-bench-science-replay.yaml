@@ -1,0 +1,51 @@
+# Terminal-Bench-Science 0.1 Real Trajectory Replay (Harbor ATIF v1.x)
+# Replays recorded Harbor ATIF scientific trajectories with 5 parallel attempts per task,
+# 4-image runtime sliding visual retention, and deterministic 1024x768 PNG synthesis when
+# plot files are omitted from lightweight trace logs.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      num_sessions: 20
+    - concurrent_sessions: 8
+      num_sessions: 40
+    - concurrent_sessions: 16
+      num_sessions: 80
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/terminal_bench_science
+    format: atif
+    num_dataset_entries: 140
+    use_static_model: true
+    static_model_name: Qwen/Qwen2.5-VL-72B-Instruct
+    attempts_per_session: 5
+    image_retention_window: 4
+    synthesize_missing_images: true
+    default_synthetic_image_width: 1024
+    default_synthetic_image_height: 768
+    default_step_wait_ms: 2000
+    max_wait_ms: 15000
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+    seed: 42
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

@@ -1,0 +1,110 @@
+# Terminal-Bench-Science 0.1 (mini-swe vision harness, 5 parallel attempts per task)
+# Stresses 5-way shared-prefix fan-out, theme-scoped cross-session prefix sharing, occasional
+# 1024x768 scientific plot inspection (image_probability=0.35, 4-image runtime retention
+# window), deep sandbox tool loops (8-22 steps), and mid-loop context compaction (48k -> 14k).
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      num_sessions: 20
+    - concurrent_sessions: 8
+      num_sessions: 40
+    - concurrent_sessions: 16
+      num_sessions: 80
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 140
+    seed: 42
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    theme_mix:
+      scientific_research_cli:
+        weight: 1.0
+    attempts_per_session: 5
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 3
+    tool_loop_depth:
+      type: uniform
+      min: 8
+      max: 22
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 10
+    parallel_tool_calls_per_step:
+      type: fixed
+      mean: 1
+    input_tokens_per_turn:
+      type: lognormal
+      min: 400
+      max: 4000
+      mean: 1200
+      std_dev: 600
+    output_tokens_per_turn:
+      type: lognormal
+      min: 120
+      max: 2400
+      mean: 480
+      std_dev: 320
+    tool_result_tokens:
+      type: lognormal
+      min: 200
+      max: 4000
+      mean: 1100
+      std_dev: 650
+    tool_call_latency_sec:
+      type: lognormal
+      min: 1
+      max: 15
+      mean: 4
+      std_dev: 3
+    user_think_time_sec:
+      type: uniform
+      min: 2
+      max: 8
+    max_wait_ms: 15000
+    max_events_per_session: 128
+    multimodal:
+      image:
+        count:
+          type: fixed
+          mean: 1
+        resolutions:
+          width: 1024
+          height: 768
+        representation: png
+      max_retained_images: 4
+      attachment: user_followup
+      image_probability: 0.35
+      pin_resolution_per_session: true
+      include_subagents: false
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        mean: 48000
+      target_tokens:
+        type: fixed
+        mean: 14000
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

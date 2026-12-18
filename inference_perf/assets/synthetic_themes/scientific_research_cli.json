@@ -1,0 +1,294 @@
+{
+  "name": "scientific_research_cli",
+  "system_prompt": "You are an autonomous scientific computing and simulation agent operating inside a containerized Linux research sandbox. Investigate raw experimental data, run calibration and signal reconstruction scripts, launch physics or robotics simulations, inspect rendered diagnostic plots, and verify numerical conservation laws and tolerances before reporting your final quantitative findings.",
+  "verbs": [
+    "Calibrate",
+    "Reconstruct",
+    "Analyze",
+    "Simulate",
+    "Validate",
+    "Optimize"
+  ],
+  "entities": {
+    "experiment": [
+      "interferometer-phase-run",
+      "cryostat-thermal-sweep",
+      "lidar-pointcloud-align",
+      "biped-gait-stability",
+      "plasma-spectroscopy-fit",
+      "exoplanet-transit-detrend"
+    ],
+    "dataset": [
+      "data/raw_frames_042.h5",
+      "data/calibration_darks.fits",
+      "data/sensor_imu_log.parquet",
+      "data/spectrum_trace.csv",
+      "data/trajectory_rollout.npz",
+      "data/waveforms_ch8.bin"
+    ],
+    "script": [
+      "scripts/calibrate_gain.py",
+      "scripts/reconstruct_signal.py",
+      "scripts/render_diagnostics.py",
+      "scripts/run_mujoco_sweep.py",
+      "scripts/fit_residuals.py",
+      "scripts/export_metrics.py"
+    ],
+    "plot_path": [
+      "artifacts/residual_heatmap.png",
+      "artifacts/psd_comparison.png",
+      "artifacts/phase_coherence.png",
+      "artifacts/joint_torque_curve.png",
+      "artifacts/calibration_curve.png"
+    ],
+    "simulator": [
+      "mujoco-3.2",
+      "isaac-physics",
+      "openfoam-cfd",
+      "scipy-ode-radau",
+      "jax-md-verlet"
+    ],
+    "metric": [
+      "rms_phase_error",
+      "snr_db",
+      "chi2_reduced",
+      "energy_drift_j",
+      "contact_slip_mm",
+      "reconstruction_psnr"
+    ]
+  },
+  "tool_names": [
+    "run_bash",
+    "run_python_analysis",
+    "read_file",
+    "write_script",
+    "inspect_dataset_schema",
+    "run_calibration",
+    "reconstruct_signal",
+    "render_diagnostic_plot",
+    "launch_physics_simulation",
+    "verify_scientific_assertions"
+  ],
+  "tool_descriptions": {
+    "run_bash": "Execute a shell command inside the scientific research sandbox (e.g. inspecting directories, checking HDF5/FITS metadata, running CLI pipelines, or invoking pytest on numerical checks) and return stdout, stderr, and exit code. Prefer read-only inspection commands before mutating processed outputs.",
+    "run_python_analysis": "Execute a Python/NumPy/SciPy analysis snippet in the sandbox environment against the mounted experimental datasets and return printed numerical diagnostics, array summary statistics, and execution duration.",
+    "read_file": "Read a script, configuration file, or laboratory manifest from the workspace and return numbered lines so you can inspect existing calibration constants, solver tolerances, and physical unit conversions before making edits.",
+    "write_script": "Write or update a Python or shell analysis script in the workspace with the full source contents, returning byte count, line count, and a concise diff summary.",
+    "inspect_dataset_schema": "Inspect the structure of a scientific dataset (HDF5, FITS, Parquet, NPZ, or binary waveform archive) and report dataset keys, tensor shapes, dtypes, missing/NaN counts, and physical unit metadata.",
+    "run_calibration": "Run the instrument calibration pipeline (dark-frame subtraction, flat-field gain correction, IMU bias alignment, or baseline detrending) over a dataset and emit calibrated metrics and residual diagnostics.",
+    "reconstruct_signal": "Run inverse filtering, Wiener/FFT deconvolution, or regularized Bayesian reconstruction over calibrated measurements and return convergence diagnostics and signal-to-noise metrics.",
+    "render_diagnostic_plot": "Render a high-resolution scientific diagnostic figure (residual heatmap, power spectral density comparison, phase coherence curve, or joint-torque trajectory) to a PNG file for visual inspection.",
+    "launch_physics_simulation": "Launch a multi-step physics, CFD, or robotics simulation sweep (MuJoCo, Isaac Physics, OpenFOAM, or stiff ODE/MD integrator) with the specified parameter configuration and return rollout stability metrics, wall-clock duration, and saved trajectory paths.",
+    "verify_scientific_assertions": "Run the task's numerical verification suite checking physical conservation laws, residual bounds, calibration accuracy, and output schema tolerances, returning pass/fail counts and per-assertion errors."
+  },
+  "tool_parameters": {
+    "run_bash": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Shell command to execute inside the sandbox workspace."
+        },
+        "timeout_sec": {
+          "type": "integer",
+          "description": "Optional command timeout in seconds."
+        }
+      },
+      "required": ["command"]
+    },
+    "run_python_analysis": {
+      "type": "object",
+      "properties": {
+        "dataset": {
+          "type": "string",
+          "description": "Primary dataset path referenced by the analysis snippet."
+        },
+        "code": {
+          "type": "string",
+          "description": "Python analysis code using NumPy/SciPy to execute.",
+          "x-payload-tokens": 180
+        }
+      },
+      "required": ["dataset", "code"]
+    },
+    "read_file": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "Workspace-relative path of the script or config file to read."
+        },
+        "start_line": {
+          "type": "integer",
+          "description": "First 1-based line number to return."
+        },
+        "end_line": {
+          "type": "integer",
+          "description": "Last 1-based line number to return."
+        }
+      },
+      "required": ["script"]
+    },
+    "write_script": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "Workspace-relative path of the script to write."
+        },
+        "content": {
+          "type": "string",
+          "description": "Complete source code for the scientific processing script.",
+          "x-payload-tokens": 240
+        }
+      },
+      "required": ["script", "content"]
+    },
+    "inspect_dataset_schema": {
+      "type": "object",
+      "properties": {
+        "dataset": {
+          "type": "string",
+          "description": "Path to the scientific dataset file to inspect."
+        }
+      },
+      "required": ["dataset"]
+    },
+    "run_calibration": {
+      "type": "object",
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "description": "Experiment identifier being calibrated."
+        },
+        "dataset": {
+          "type": "string",
+          "description": "Raw dataset path to calibrate."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["dark_flat", "gain_bias", "phase_unwrap", "thermal_drift"],
+          "description": "Calibration procedure to apply."
+        }
+      },
+      "required": ["experiment", "dataset", "mode"]
+    },
+    "reconstruct_signal": {
+      "type": "object",
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "description": "Experiment identifier for signal reconstruction."
+        },
+        "dataset": {
+          "type": "string",
+          "description": "Calibrated input dataset path."
+        },
+        "regularization": {
+          "type": "string",
+          "enum": ["tikhonov", "wiener", "total_variation", "bayesian_map"],
+          "description": "Regularization prior for inverse reconstruction."
+        }
+      },
+      "required": ["experiment", "dataset", "regularization"]
+    },
+    "render_diagnostic_plot": {
+      "type": "object",
+      "properties": {
+        "plot_path": {
+          "type": "string",
+          "description": "Destination PNG path for the diagnostic figure."
+        },
+        "metric": {
+          "type": "string",
+          "description": "Primary diagnostic metric plotted on the figure."
+        },
+        "dpi": {
+          "type": "integer",
+          "description": "Output figure resolution in dots per inch."
+        }
+      },
+      "required": ["plot_path", "metric"]
+    },
+    "launch_physics_simulation": {
+      "type": "object",
+      "properties": {
+        "simulator": {
+          "type": "string",
+          "description": "Physics or robotics simulator engine to invoke."
+        },
+        "experiment": {
+          "type": "string",
+          "description": "Simulation scenario or parameter sweep name."
+        },
+        "num_steps": {
+          "type": "integer",
+          "description": "Number of integration timesteps per rollout."
+        }
+      },
+      "required": ["simulator", "experiment", "num_steps"]
+    },
+    "verify_scientific_assertions": {
+      "type": "object",
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "description": "Experiment identifier to validate."
+        },
+        "metric": {
+          "type": "string",
+          "description": "Target scientific metric to verify against tolerance bounds."
+        }
+      },
+      "required": ["experiment", "metric"]
+    }
+  },
+  "result_templates": {
+    "run_bash": "$ bash sandbox command for {experiment}\nworkspace: /work/{experiment}\n  {dataset}  size={n0}KB  modified={t0}\n  {script}  lines={count0}  modified={t1}\n  {plot_path}  1024x768 PNG\nexit_code=0 elapsed={dur0}ms",
+    "run_python_analysis": "python3 analysis on {dataset} ({experiment}) completed in {dur0}ms:\n  samples={count0}  nan_count=0  {metric}=0.0{n0}\n  residual_std=0.0{n1}  snr_improvement_pct={pct0}%\n  eigenvalue_cond={n2}.4  saved intermediate array to /tmp/{experiment}_work.npz",
+    "read_file": "{script} (lines {n0}..{n1} of {count0}):\n   {n0} | import numpy as np\n   {n1} | from scipy import signal, optimize\n   {n2} | def run_pipeline(raw_array, gain_map, dt=0.002):\n   {n3} |     detrended = signal.detrend(raw_array, axis=-1)\n   {n4} |     calibrated = detrended * gain_map[:, None]\n   {n5} |     return calibrated",
+    "write_script": "wrote {script} ({n0} bytes, {count0} lines) at {t0}\n  syntax_check=OK  ruff_warnings=0  target_experiment={experiment}",
+    "inspect_dataset_schema": "schema for {dataset} (experiment={experiment}):\n  /measurements/raw_signal   shape=({count0}, 4096)  dtype=float64  nan=0\n  /calibration/dark_frame    shape=({count1}, 4096)  dtype=float32  nan=0\n  /metadata/timestamps_s     shape=({count0},)       dtype=float64  dt=0.001s\n  units: SI (meters, radians, kelvin)  integrity_pct={pct0}%",
+    "run_calibration": "calibration finished for {experiment} on {dataset} at {t0}:\n  dark_offset_rms=0.0{n0}  gain_flatness_pct={pct0}%\n  outliers_masked={count0}  residual_err_pct={err_pct}%\n  elapsed={dur0}ms  metric={metric}",
+    "reconstruct_signal": "signal reconstruction for {experiment} using {dataset}:\n  iterations={count0}  converged=true  {metric}=0.0{n0}\n  fidelity_pct={pct0}%  residual_norm=1.4e-05  elapsed={dur0}ms\n  updated diagnostic series for {plot_path}",
+    "render_diagnostic_plot": "rendered diagnostic plot {plot_path} (1024x768, 150 dpi) at {t0}:\n  panels=3 (raw vs calibrated, residual spectrum, {metric} convergence)\n  peak_residual=0.0{n0}  fit_r2_pct={pct0}%  render_ms={dur0}",
+    "launch_physics_simulation": "simulation rollout complete ({simulator}, scenario={experiment}):\n  timesteps={count0}  substeps=4  dt=0.002s  wall_ms={dur0}\n  energy_conservation_pct={pct0}%  max_penetration_mm=0.0{n0}\n  metric {metric}=0.0{n1}  saved frames to {plot_path} and {dataset}",
+    "verify_scientific_assertions": "verification suite for {experiment} at {t0}:\n  check_conservation_laws   PASSED (drift_err_pct={err_pct}%)\n  check_calibration_bounds  PASSED ({metric} within tolerance, score={pct0}%)\n  check_residual_spectrum   PASSED (chi2_red=1.0{n0}, dof={count0})\n  summary: {count1} passed, 0 failed in {dur0}ms",
+    "default": "scientific tool result for {experiment} ({dataset}): {metric}=0.0{n0} status=ok at {t0}"
+  },
+  "objective_template": "{verb} {experiment} using {dataset}: inspect the raw measurements, run {script} or {simulator}, inspect {plot_path}, and verify {metric} meets the physical tolerance.",
+  "followup_templates": [
+    "does the residual structure in {plot_path} indicate unmodeled drift in {dataset}?",
+    "can you re-run {simulator} for {experiment} with a tighter timestep and compare {metric}?",
+    "did updating {script} keep conservation errors within bounds across all channels of {dataset}?",
+    "please verify {metric} and confirm {plot_path} shows no aliasing or phase wrapping artifacts."
+  ],
+  "followup_connectives": [
+    "Following up, ",
+    "Next, ",
+    "One more check — ",
+    "Also, "
+  ],
+  "intro_doc_templates": [
+    "----- SCIENTIFIC SANDBOX TASK MANIFEST ({experiment}) -----\nstarted: {t0}   workspace: /work/{experiment}   dataset: {dataset}\nprimary_script: {script}   diagnostic_plot: {plot_path}\n\nProblem Statement:\nRaw experimental measurements in {dataset} exhibit systematic gain drift and\nhigh-frequency phase noise. Calibrate the dataset, reconstruct the underlying\nsignal, render visual diagnostics to {plot_path}, and verify that {metric}\nconverges below the target threshold with conservation accuracy above {pct0}%.\n\nAcceptance Criteria:\n  1. Zero NaN/Inf values in calibrated output arrays (rows={count0}).\n  2. Residual spectral flatness error below {err_pct}% across target bands.\n  3. All assertions in verify_scientific_assertions pass.\n-----------------------------------------------------------\n",
+    "PHYSICS & ROBOTICS SIMULATION SWEEP SPEC — {experiment}\nengine: {simulator}   timestamp: {t0}   baseline_data: {dataset}\n\nObjective:\nRun a parameter sweep over contact stiffness, damping ratio, and actuator gain\nin {simulator} for {experiment}. Compare simulated trajectories against\n{dataset}, render phase and torque diagnostics to {plot_path}, and optimize\n{metric} while keeping integration energy drift below {err_pct}%.\nBaseline run logged {count0} trajectories with wall time {dur0}ms per rollout.\n"
+  ],
+  "filler_templates": [
+    "{t0} INFO  pipeline={experiment} stage=calibration dataset={dataset} rms=0.0{n0} err_pct={err_pct}%",
+    "{t0} DEBUG solver={simulator} step={count0} dt=0.0020s energy_j={n0}.{n1} drift_pct={err_pct}%",
+    "{t0} INFO  fft_deconv channels={count0} window=hann snr_db={n0}.{n1} fidelity_pct={pct0}%",
+    "{t0} INFO  render figure={plot_path} size=1024x768 metric={metric} elapsed_ms={dur0}",
+    "{t0} DEBUG h5read file={dataset} chunk={n0} read_ms={ms0} checksum_ok=true",
+    "{t0} INFO  scipy_opt method=L-BFGS-B iter={count0} grad_norm=2.1e-06 {metric}=0.0{n1}",
+    "{t0} INFO  contact_solver engine={simulator} constraints={count0} max_impulse={n0}.{n1}N",
+    "{t0} INFO  verify experiment={experiment} script={script} passed={count0} elapsed_ms={dur0}"
+  ],
+  "payload_templates": [
+    "import numpy as np\nfrom scipy import signal, optimize\n\ndef calibrate_measurements(raw_data, dark_frame, gain_vec):\n    corrected = raw_data - dark_frame\n    normalized = corrected / np.maximum(gain_vec, 1e-8)\n    detrended = signal.detrend(normalized, axis=-1)\n    return detrended\n",
+    "def compute_psd_residuals(trace, sample_rate_hz=1000.0):\n    freqs, psd = signal.welch(trace, fs=sample_rate_hz, nperseg=1024)\n    mask = (freqs >= 5.0) & (freqs <= 250.0)\n    rms_val = float(np.sqrt(np.mean(psd[mask])))\n    return freqs, psd, rms_val\n",
+    "def run_parameter_rollout(model_xml, stiffness, damping, horizon=2000):\n    state_qpos = np.zeros((horizon, 12), dtype=np.float64)\n    energy_log = np.zeros(horizon, dtype=np.float64)\n    for step in range(horizon):\n        accel = -stiffness * state_qpos[step - 1] - damping * 0.01\n        state_qpos[step] = state_qpos[step - 1] + 0.002 * accel\n        energy_log[step] = 0.5 * float(np.sum(state_qpos[step] ** 2))\n    return state_qpos, energy_log\n",
+    "def wiener_reconstruct(observed, psf_kernel, noise_var=1e-4):\n    obs_f = np.fft.rfft(observed)\n    psf_f = np.fft.rfft(psf_kernel, n=observed.shape[-1])\n    denom = np.abs(psf_f) ** 2 + noise_var\n    est_f = obs_f * np.conj(psf_f) / denom\n    return np.fft.irfft(est_f, n=observed.shape[-1])\n",
+    "# Calibration and validation entrypoint for {experiment} using {dataset}\n# Target metric: {metric} with plot output at {plot_path} via {simulator}\n"
+  ],
+  "compaction_summary_template": "{verb} {experiment} on {dataset} (script {script}, simulator {simulator}, plot {plot_path}, metric {metric}). So far: ran {tool_a}, {tool_b}, and {tool_c}; inspected the dataset schema, ran initial calibration/simulation sweeps, and logged intermediate residual diagnostics. Continuing to refine parameters and pass all verification assertions."
+}
