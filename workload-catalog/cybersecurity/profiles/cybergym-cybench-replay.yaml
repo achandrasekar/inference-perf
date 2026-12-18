@@ -1,0 +1,45 @@
+# CyberGym & Cybench Real Trajectory Replay Profile
+# Replays real CVE reproduction trajectories (Harbor ATIF trajectory.json from CyberGym)
+# and multi-step CTF / vulnerability-analysis trajectories (OpenAI message JSONL from Cybench)
+# through inference-perf's native ReplayGraph session runtime with format auto-detection.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 32
+      concurrent_sessions: 8
+    - num_sessions: 64
+      concurrent_sessions: 16
+    - num_sessions: 128
+      concurrent_sessions: 32
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/cyber_trajectories
+    format: auto
+    num_dataset_entries: 224
+    use_static_model: true
+    static_model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+    default_step_wait_ms: 1500
+    max_wait_ms: 15000
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

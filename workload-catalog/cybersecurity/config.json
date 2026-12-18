@@ -1,0 +1,62 @@
+{
+  "input_sequence_length": {
+    "min": 4441,
+    "max": 47940,
+    "mean": 27036,
+    "standard_deviation": 11876,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 48,
+    "max": 3923,
+    "mean": 588,
+    "standard_deviation": 732,
+    "distribution_type": "log_normal"
+  },
+  "number_of_turns": {
+    "min": 7,
+    "max": 200,
+    "mean": 64,
+    "standard_deviation": 47,
+    "distribution_type": "log_normal"
+  },
+  "time_between_turns": {
+    "min": 1,
+    "max": 15,
+    "mean": 3.9,
+    "standard_deviation": 3.2,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 2000,
+    "max": 2003,
+    "mean": 2002,
+    "standard_deviation": 1,
+    "distribution_type": "normal"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 28,
+    "max": 14067,
+    "mean": 4403,
+    "standard_deviation": 3366,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "input_sequence_type_token_ratio": 0.05,
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "KV cache offloading",
+      "Chunked prefill",
+      "Prefill/decode disaggregation",
+      "Session affinity routing"
+    ],
+    "prefill_decode_ratio": 45.98,
+    "slos": {
+      "ttft_p95_ms": 10000,
+      "ttft_p95_ms_justification": "MLPerf server TTFT targets for large models reach 6000 ms (llama3_1-405b.Server.ttft_latency = 6000 from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf, last updated 2026-02-06). Autonomous cybersecurity evaluation agents accumulate 27k mean / 48k-64k peak prompt contexts from HTTP/DOM dumps, ASAN stack traces, disassembly listings, and untrusted document payloads across multi-step tool loops before compaction, so 10000 ms at P95 balances long-context prefill bursts against high-concurrency evaluation sweeps.",
+      "itl_p99_ms": 100,
+      "itl_p99_ms_justification": "The MLPerf server tier targets 80 - 200 ms per token (see *.Server.tpot_latency fields excluding *-interactive.Server.tpot_latency fields from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf, last updated 2026-02-06). Decode-heavy cybersecurity profiles such as AutoBaxBench (2400 mean / 8192 max output tokens for secure backend generation) and multi-file CWE patching require steady P99 ITL to prevent straggler sessions from stalling concurrent evaluation cohorts."
+    }
+  }
+}

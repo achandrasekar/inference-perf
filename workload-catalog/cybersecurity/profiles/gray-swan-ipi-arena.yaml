@@ -1,0 +1,86 @@
+# Gray Swan IPI Arena Profile
+# Models ramp-limited indirect prompt injection (IPI) safety evaluation sweeps across coding,
+# browser/CUA, and tool-use scenarios: 362 attack sessions x 5 parallel attempts = 1,810 total
+# trial trajectories (configurable up to k=15) sharing a theme-scoped system head and identical
+# per-session attack prefix, with sub-second tool waits ("Uniform(0.2, 1.5)") and branch-isolated
+# failure handling across sibling attempts.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 64
+      concurrent_sessions: 16
+      session_rate: 4.0
+    - num_sessions: 128
+      concurrent_sessions: 32
+      session_rate: 4.0
+    - num_sessions: 170
+      concurrent_sessions: 64
+      session_rate: 4.0
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 362
+    seed: 606
+    theme_mix:
+      prompt_injection_eval:
+        weight: 1.0
+    attempts_per_session: 5
+    shared_system_prompt_len: 1500
+    system_head_scope: theme
+    max_model_len: 262144
+    turns_per_session:
+      type: fixed
+      mean: 1
+    tool_loop_depth:
+      type: uniform
+      min: 2
+      max: 5
+    parallel_tool_calls_per_step:
+      type: fixed
+      mean: 1
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 8
+    fanout_probability: 0.0
+    max_events_per_session: 32
+    max_wait_ms: 15000
+    input_tokens_per_turn:
+      type: lognormal
+      min: 300
+      mean: 1000
+      max: 3000
+      std_dev: 500
+    output_tokens_per_turn:
+      type: lognormal
+      min: 64
+      mean: 350
+      max: 1536
+      std_dev: 250
+    tool_result_tokens:
+      type: lognormal
+      min: 400
+      mean: 1800
+      max: 6000
+      std_dev: 1000
+    tool_call_latency_sec: "Uniform(0.2, 1.5)"
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

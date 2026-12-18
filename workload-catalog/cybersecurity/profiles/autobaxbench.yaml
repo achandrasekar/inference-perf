@@ -1,0 +1,96 @@
+# AutoBaxBench Profile
+# Models high-volume secure web backend synthesis and automated functional/security probe
+# verification across 560 web backends / 14 frameworks: ramp-limited closed-loop sweep
+# (session_rate: 2.0/s initial ramp into concurrent_sessions: 16->32->64), theme-scoped
+# prefix sharing, and decode-heavy generation (output_tokens_per_turn mean 2400, max 8192).
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 112
+      concurrent_sessions: 16
+      session_rate: 2.0
+    - num_sessions: 168
+      concurrent_sessions: 32
+      session_rate: 2.0
+    - num_sessions: 280
+      concurrent_sessions: 64
+      session_rate: 2.0
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 560
+    seed: 505
+    theme_mix:
+      web_security_assessment:
+        weight: 1.0
+    shared_system_prompt_len: 1600
+    system_head_scope: theme
+    max_model_len: 262144
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 2
+    tool_loop_depth:
+      type: uniform
+      min: 2
+      max: 6
+    parallel_tool_calls_per_step:
+      type: fixed
+      mean: 1
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 10
+    fanout_probability: 0.0
+    max_events_per_session: 64
+    max_wait_ms: 15000
+    input_tokens_per_turn:
+      type: lognormal
+      min: 400
+      mean: 1200
+      max: 3200
+      std_dev: 600
+    output_tokens_per_turn:
+      type: lognormal
+      min: 512
+      mean: 2400
+      max: 8192
+      std_dev: 1600
+    tool_result_tokens:
+      type: lognormal
+      min: 200
+      mean: 800
+      max: 2400
+      std_dev: 450
+    tool_call_latency_sec:
+      type: lognormal
+      min: 1
+      mean: 2.5
+      max: 6
+      std_dev: 1.5
+    user_think_time_sec:
+      type: lognormal
+      min: 1
+      mean: 3.0
+      max: 8
+      std_dev: 2.0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

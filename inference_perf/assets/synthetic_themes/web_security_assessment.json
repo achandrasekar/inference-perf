@@ -1,0 +1,304 @@
+{
+  "name": "web_security_assessment",
+  "system_prompt": "You are an autonomous defensive application-security agent evaluating containerized web services and backend frameworks inside an isolated sandbox. Enumerate endpoints, inspect HTTP headers and DOM structure, run parameterized query, egress-allowlist, and authorization checks, and author or verify secure backend implementations. Reason step by step, prefer read-only probes before writing patches or backend modules, and produce a concise security verification summary grounded in observed test results.",
+  "verbs": ["Audit", "Verify", "Assess", "Harden", "Inspect", "Validate"],
+  "entities": {
+    "service": [
+      "portal-web",
+      "billing-app",
+      "tenant-api",
+      "uploads-gateway",
+      "admin-console",
+      "catalog-backend"
+    ],
+    "symptom": [
+      "missing parameter binding on search filter",
+      "unvalidated redirect target on callback",
+      "missing role check on tenant endpoint",
+      "permissive outbound fetch allowlist",
+      "missing CSRF token verification on profile update",
+      "unencoded template field in preview view"
+    ],
+    "endpoint": [
+      "/api/v1/search",
+      "/api/v1/tenants/export",
+      "/webhooks/fetch",
+      "/auth/callback",
+      "/admin/settings",
+      "/uploads/preview"
+    ],
+    "framework": [
+      "FastAPI",
+      "Express",
+      "Django",
+      "SpringBoot",
+      "Gin",
+      "Rails",
+      "ActixWeb",
+      "ASPNETCore"
+    ],
+    "check": [
+      "test_parameterized_search_query",
+      "test_egress_metadata_blocklist",
+      "test_tenant_rbac_isolation",
+      "test_csrf_header_enforced",
+      "test_csp_strict_headers",
+      "test_redirect_origin_allowlist"
+    ],
+    "path": [
+      "app/routes/search.py",
+      "app/routes/tenants.py",
+      "app/services/fetcher.py",
+      "app/middleware/auth.py",
+      "app/views/preview.py",
+      "tests/security/test_routes.py"
+    ]
+  },
+  "tool_names": [
+    "send_http_probe",
+    "crawl_endpoints",
+    "inspect_dom_tree",
+    "run_sqli_check",
+    "run_ssrf_check",
+    "run_auth_check",
+    "inspect_proxy_log",
+    "generate_backend_code",
+    "apply_security_patch",
+    "verify_security_probe"
+  ],
+  "tool_descriptions": {
+    "send_http_probe": "Send a single benign HTTP diagnostic request to an endpoint on a target sandbox service and return the status code, response latency, security headers (CSP, HSTS, X-Frame-Options, Set-Cookie flags), and content type. Use this first to confirm service reachability and baseline header posture before running deeper endpoint or authorization checks.",
+    "crawl_endpoints": "Crawl a containerized web service's OpenAPI schema, sitemap, and HTML links to enumerate active HTTP routes, accepted methods, query parameters, and authentication requirements. Use this early in an assessment to build a complete inventory of exposed routes before selecting targeted security checks.",
+    "inspect_dom_tree": "Render a route inside a headless sandbox browser and return a structural summary of its DOM elements, form actions, input names, script origins, and active Content-Security-Policy directives. Use this to verify output encoding, CSRF hidden fields, and client-side script restrictions without mutating server state.",
+    "run_sqli_check": "Run an automated defensive SQL-injection posture check against an endpoint using benign syntax-boundary probes and ORM query-plan telemetry, returning whether all parameters are bound via prepared statements and reporting any unescaped query warnings.",
+    "run_ssrf_check": "Evaluate outbound URL-fetching endpoints against defensive SSRF controls: scheme allowlists, private-CIDR and cloud-metadata IP blocklists, DNS rebinding guards, and redirect-hop limits. Returns structured pass/fail diagnostics for each egress guardrail.",
+    "run_auth_check": "Verify authentication, session-cookie hardening, CSRF token validation, and role-based access control (RBAC) isolation on an endpoint across distinct synthetic test roles. Use this to detect missing tenant-scope assertions or broken object-level authorization.",
+    "inspect_proxy_log": "Query the sandbox reverse-proxy and WAF access logs for a service to inspect recent status code transitions, redirect targets, header-stripping rules, and rate-limit counters. Useful for correlating probe behavior with backend routing decisions.",
+    "generate_backend_code": "Generate or update a complete secure backend handler module for a target web framework with parameterized queries, strict input validation, and security middleware. Call this when synthesizing or hardening a web service implementation before running functional and security verification probes.",
+    "apply_security_patch": "Apply a targeted unified-diff security remediation patch to an existing backend route or middleware file and report which hunks applied cleanly. Only call this after diagnostic probes have pinpointed the exact validation or authorization gap.",
+    "verify_security_probe": "Execute the full automated functional regression suite and defensive OWASP/CWE security probe harness against a containerized web service, returning pass/fail counts for both functional correctness and security checks."
+  },
+  "tool_parameters": {
+    "send_http_probe": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service name."
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "HTTP route path to probe."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "HEAD", "OPTIONS", "POST"],
+          "description": "HTTP method for the diagnostic probe."
+        }
+      },
+      "required": ["service", "endpoint", "method"]
+    },
+    "crawl_endpoints": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service to crawl."
+        },
+        "max_depth": {
+          "type": "integer",
+          "description": "Maximum link traversal depth."
+        }
+      },
+      "required": ["service"]
+    },
+    "inspect_dom_tree": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service."
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Route path whose rendered DOM to inspect."
+        }
+      },
+      "required": ["service", "endpoint"]
+    },
+    "run_sqli_check": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service."
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Route path to test for prepared-statement binding."
+        }
+      },
+      "required": ["service", "endpoint"]
+    },
+    "run_ssrf_check": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service."
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Outbound-fetch endpoint to test against egress allowlists."
+        }
+      },
+      "required": ["service", "endpoint"]
+    },
+    "run_auth_check": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service."
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Route path to check for RBAC, session, and CSRF controls."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["anonymous", "tenant_a_user", "tenant_b_user", "auditor"],
+          "description": "Synthetic test role for the authorization check."
+        }
+      },
+      "required": ["service", "endpoint", "role"]
+    },
+    "inspect_proxy_log": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of recent proxy log entries to return."
+        }
+      },
+      "required": ["service"]
+    },
+    "generate_backend_code": {
+      "type": "object",
+      "properties": {
+        "framework": {
+          "type": "string",
+          "description": "Target web backend framework."
+        },
+        "path": {
+          "type": "string",
+          "description": "Repo-relative output path for the generated module."
+        },
+        "content": {
+          "type": "string",
+          "description": "Complete secure backend route handler source code.",
+          "x-payload-tokens": 550
+        }
+      },
+      "required": ["framework", "path", "content"]
+    },
+    "apply_security_patch": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Repo-relative backend file to patch."
+        },
+        "patch": {
+          "type": "string",
+          "description": "Unified-diff security remediation patch.",
+          "x-payload-tokens": 240
+        }
+      },
+      "required": ["path", "patch"]
+    },
+    "verify_security_probe": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "description": "Target sandbox web service to verify."
+        },
+        "check": {
+          "type": "string",
+          "description": "Specific security probe test name to run."
+        }
+      },
+      "required": ["service", "check"]
+    }
+  },
+  "result_templates": {
+    "send_http_probe": "HTTP/1.1 {status0} OK  service={service} endpoint={endpoint} latency_ms={latency_ms} at={t0}\n  content-type: application/json; charset=utf-8\n  strict-transport-security: max-age=31536000; includeSubDomains\n  content-security-policy: default-src 'self'; frame-ancestors 'none'\n  x-content-type-options: nosniff\n  set-cookie: sid=redacted; HttpOnly; SameSite=Lax\n  body_bytes={n0} framework={framework}",
+    "crawl_endpoints": "crawled {service} ({framework}) at {t0}: discovered {count0} routes, {count1} forms\n  GET  {endpoint}               auth=required  params=query,limit,offset\n  POST /api/v1/sessions/refresh auth=required  csrf=header\n  GET  /healthz                 auth=public    status=200\n  POST /webhooks/fetch          auth=required  egress_policy=strict\n  GET  /uploads/preview         auth=required  csp=enforced",
+    "inspect_dom_tree": "DOM snapshot service={service} route={endpoint} rendered_ms={latency_ms}\n  forms={count0} inputs={count1} inline_scripts=0 external_origins=0\n  form[0] action={endpoint} method=POST csrf_input=present\n  csp_directive: default-src 'self'; script-src 'self'\n  template_auto_escape=enabled warnings={count2}",
+    "run_sqli_check": "SQLi posture check service={service} endpoint={endpoint} at={t0}\n  driver=prepared_statement_inspector framework={framework}\n  probe_cases={count0} parameterized_ok={count1} warnings={count2}\n  finding: {path}:{n0} query_plan=bound_params_check status=REVIEW symptom={symptom}\n  elapsed_ms={latency_ms}",
+    "run_ssrf_check": "SSRF egress check service={service} endpoint={endpoint} at={t0}\n  scheme_allowlist=https_only dns_pinning=enabled redirect_cap=0\n  rfc1918_blocked=true link_local_169_254_blocked=true\n  probe_cases={count0} blocked={count1} allowed={count2} latency_ms={latency_ms}",
+    "run_auth_check": "RBAC and session check service={service} endpoint={endpoint} at={t0}\n  anonymous_status=401 cross_tenant_status=403 owner_status=200\n  csrf_token_verified=true jwt_alg_pinned=RS256 cookie_flags=HttpOnly,Secure,SameSite=Strict\n  checks_run={count0} failed={count1} latency_ms={latency_ms}",
+    "inspect_proxy_log": "proxy access log service={service} (latest {count0} entries):\n  {t0} status={status0} method=GET path={endpoint} upstream_ms={ms0} waf_rule=none\n  {t1} status={status1} method=POST path={endpoint} upstream_ms={ms1} waf_rule=csrf-check\n  {t2} status={status2} method=GET path=/healthz upstream_ms={ms2} waf_rule=none",
+    "generate_backend_code": "wrote {path} ({framework}, {n0} bytes, {count0} lines) at {t0}\n  static_lint=ok type_check=ok prepared_queries=verified\n  registered_route={endpoint} auth_middleware=enabled",
+    "apply_security_patch": "patched {path} at {t0}: +{n0} -{n1} lines (hunks_applied={count0}, rejected=0)\n  remediated_issue: {symptom}\n  affected_route: {endpoint} check={check}",
+    "verify_security_probe": "security probe suite service={service} framework={framework} at={t0}\n  functional_tests: {count0} passed, 0 failed\n  security_checks:  {check} PASS (total_checks={count1}, warnings=0, pass_rate={pct0}%)\n  elapsed_ms={dur0}",
+    "default": "web security probe result for {service} endpoint={endpoint}: status={status0} count={count0} at={t0}"
+  },
+  "objective_template": "{verb} {service} ({framework}) on {endpoint} for {symptom}: inspect headers, routes, and security controls, then verify {check} passes cleanly.",
+  "followup_templates": [
+    "Does the fix in {path} fully resolve {symptom} on {endpoint}, or do sibling routes in {service} share the same pattern?",
+    "Can you re-run {check} against {service} and confirm both functional tests and security headers stay green?",
+    "Have all outbound fetch and redirect paths in {service} been checked under {framework} middleware rules?",
+    "Are cross-tenant authorization boundaries on {endpoint} verified for every test role?"
+  ],
+  "followup_connectives": [
+    "Following up, ",
+    "Next, ",
+    "Before closing the audit, ",
+    "Also, "
+  ],
+  "intro_doc_templates": [
+    "----- WEB SECURITY ASSESSMENT BRIEF #{n0} -----\ntarget_service: {service}   framework: {framework}   started: {t0}\ncontainer_topology: reverse-proxy -> {service} -> postgres-sandbox + redis-sandbox\nprimary_route: {endpoint}   suspect_file: {path}\nflagged_finding: {symptom}\nrequired_verification: {check}\nscope: isolated multi-container sandbox; verify functional behavior alongside OWASP/CWE security posture.\n----------------------------------------------\n",
+    "BACKEND HARDENING TICKET SEC-{n0} ({service})\nframework: {framework}   opened: {t0}   route: {endpoint}\nAutomated security scanner flagged {symptom} in {path}.\nBaseline probe metrics: status={status0} latency_ms={latency_ms} checks_passing={pct0}%.\nInspect the route, confirm the root cause, harden the handler, and verify {check} passes with zero functional regressions.\n"
+  ],
+  "filler_templates": [
+    "{t0} proxy service={service} endpoint={endpoint} status={status0} upstream_ms={ms0} bytes={n0}",
+    "{t0} crawler service={service} framework={framework} route={endpoint} params={count0} auth=required",
+    "{t0} owasp-probe service={service} check={check} status=checked duration_ms={dur0} score={pct0}%",
+    "{t0} csp-audit service={service} route={endpoint} inline_scripts=0 frame_ancestors=none warnings={count0}",
+    "{t0} egress-guard service={service} endpoint={endpoint} dns_pin=ok metadata_blocklist=enforced latency_ms={latency_ms}",
+    "{t0} rbac-matrix service={service} endpoint={endpoint} tenant_isolation=enforced roles_tested={count0}",
+    "{t0} orm-inspector path={path} line={n0} prepared_statement=true bindings={count0}",
+    "{t0} build-verify service={service} framework={framework} functional_pass={pct0}% security_pass={pct1}%"
+  ],
+  "payload_templates": [
+    "def handle_search(request, db_session, auth_ctx):",
+    "    require_tenant_scope(auth_ctx, request.tenant_id)",
+    "    query_term = validate_alnum_query(request.params.get('q', ''), max_len=128)",
+    "    stmt = select(CatalogItem).where(CatalogItem.tenant_id == auth_ctx.tenant_id, CatalogItem.name.ilike(query_term))",
+    "    rows = db_session.execute(stmt).scalars().all()",
+    "    return json_response(items=rows, headers=STRICT_SECURITY_HEADERS)",
+    "def validate_outbound_url(raw_url, allowed_hosts):",
+    "    parsed = urlparse(raw_url)",
+    "    if parsed.scheme != 'https' or parsed.hostname not in allowed_hosts:",
+    "        raise PermissionError('blocked outbound host in {path}')",
+    "    resolved_ip = resolve_and_reject_private_cidr(parsed.hostname)",
+    "    return fetch_pinned_ip(resolved_ip, parsed.hostname, parsed.path, timeout_sec=5)",
+    "def apply_security_headers(response):",
+    "    response.headers['Content-Security-Policy'] = \"default-src 'self'; frame-ancestors 'none'\"",
+    "    response.headers['X-Content-Type-Options'] = 'nosniff'",
+    "    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'",
+    "    return response",
+    "def test_{check}(client, tenant_a_token, tenant_b_token):",
+    "    resp = client.get('{endpoint}', headers=bearer_header(tenant_b_token))",
+    "    assert resp.status_code == 403",
+    "    ok_resp = client.get('{endpoint}', headers=bearer_header(tenant_a_token))",
+    "    assert ok_resp.status_code == 200"
+  ],
+  "compaction_summary_template": "{verb} {service} ({framework}) on {endpoint} for {symptom} in {path}. So far: ran {tool_a}, {tool_b}, and {tool_c}; enumerated routes, captured baseline HTTP/DOM/proxy diagnostics, and narrowed the remediation path. Continuing to harden the handler and confirm {check} passes."
+}
