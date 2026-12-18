@@ -1,0 +1,122 @@
+# orca-bench Profile — On-Call Root Cause Analysis (RCA) Parallel Telemetry Reads
+#
+# Models microservice incident RCA using the rca_incident_investigation theme
+# (Prometheus metrics, Jaeger distributed traces, OpenSearch structured logs,
+# Kubernetes workload status, and source repositories). Features 1-2 turns,
+# 8-20 tool steps with 1-3 parallel read-heavy tool calls per step, large
+# telemetry/log payloads (tool_result_tokens mean 1800), short decode outputs,
+# cross-session theme prefix sharing (system_head_scope: theme), mid-loop
+# compaction (80k -> 20k), and ramp-limited closed-loop incident arrivals
+# (session_rate: 1.0/s).
+#
+# Primary llm-d stress vector: extreme prefill/decode ratio from large parallel
+# telemetry dumps, stressing chunked prefill and cross-session prefix caching.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 32
+      concurrent_sessions: 8
+      session_rate: 1.0
+      max_stage_duration: 2400
+    - num_sessions: 64
+      concurrent_sessions: 16
+      session_rate: 1.0
+      max_stage_duration: 2400
+    - num_sessions: 128
+      concurrent_sessions: 32
+      session_rate: 1.0
+      max_stage_duration: 2400
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 224
+    seed: 105
+    theme_mix:
+      rca_incident_investigation:
+        weight: 1.0
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 2
+      mean: 1.5
+    tool_loop_depth:
+      type: uniform
+      min: 8
+      max: 20
+      mean: 14
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 11
+      max: 11
+      mean: 11
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 3
+      mean: 2
+    fanout_probability: 0.0
+    max_depth: 1
+    max_events_per_session: 64
+    input_tokens_per_turn:
+      type: lognormal
+      min: 300
+      max: 4000
+      mean: 1100
+      std_dev: 800
+    output_tokens_per_turn:
+      type: lognormal
+      min: 64
+      max: 1536
+      mean: 320
+      std_dev: 280
+    tool_result_tokens:
+      type: lognormal
+      min: 300
+      max: 8000
+      mean: 1800
+      std_dev: 1500
+    tool_call_latency_sec: "Min(Max(LogNormal(0.1, 0.7), 0.2), 8)"
+    user_think_time_sec:
+      type: lognormal
+      min: 2
+      max: 20
+      mean: 8.0
+      std_dev: 5.0
+    max_wait_ms: 20000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 80000
+        max: 80000
+        mean: 80000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 20000
+        max: 20000
+        mean: 20000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

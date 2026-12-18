@@ -1,0 +1,70 @@
+# Harbor ATIF v1.x Trajectory Replay Profile
+#
+# Replays real Harbor Agent Trajectory Interchange Format (ATIF v1.x)
+# trajectory.json files exported by Terminal-Bench, SWE-sweep, orca-bench, and
+# other Harbor-hosted agentic coding suites. Preserves recorded tool_definitions,
+# steps[], tool_calls, inline observation.results, timestamps, multimodal image
+# parts (attached via user_followup by default), and linked
+# subagent_trajectory_ref chains.
+#
+# Place recorded ATIF *.json / *.jsonl(.gz) files in ./traces/harbor_atif (or
+# override --data.agent_trajectory_replay.trace_directory). Each stage runs
+# num_sessions >= 4x concurrent_sessions (244 total sessions). If your local
+# corpus has fewer than 256 trajectories, set duplicate_sessions_target: 256
+# (with disable_output_substitution: false). If your ATIF traces include
+# screenshots (e.g. mini-swe vision harness), point server.model_name and
+# tokenizer.pretrained_model_name_or_path at a vision-language model (VLM).
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 20
+      concurrent_sessions: 4
+      max_stage_duration: 3600
+    - num_sessions: 32
+      concurrent_sessions: 8
+      max_stage_duration: 3600
+    - num_sessions: 64
+      concurrent_sessions: 16
+      max_stage_duration: 3600
+    - num_sessions: 128
+      concurrent_sessions: 32
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+  ignore_eos: false
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/harbor_atif
+    format: atif
+    num_dataset_entries: 256
+    use_static_model: true
+    static_model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+    default_step_wait_ms: 1500
+    max_wait_ms: 15000
+    image_retention_window: 4
+    synthesize_missing_images: true
+    default_synthetic_image_width: 1280
+    default_synthetic_image_height: 720
+    # Set true (+ server.ignore_eos: true) for deterministic verbatim KV-cache parity replay.
+    disable_output_substitution: false
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

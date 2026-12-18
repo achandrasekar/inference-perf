@@ -1,0 +1,247 @@
+{
+  "name": "rca_incident_investigation",
+  "system_prompt": "You are an autonomous on-call site-reliability and root-cause-analysis agent. An incident has fired across production microservices. Investigate by issuing read-only queries against Prometheus metrics, Jaeger distributed traces, OpenSearch structured logs, Kubernetes workload state, and service source repositories. Correlate telemetry across signals in parallel where independent, verify your root-cause hypothesis against the implementation, and produce a concise, evidence-backed RCA summary with a concrete remediation plan.",
+  "verbs": ["Investigate", "Diagnose", "Triage", "Root-cause", "Correlate", "Analyze"],
+  "entities": {
+    "service": [
+      "checkout-api",
+      "payment-orchestrator",
+      "order-fulfillment",
+      "inventory-ledger",
+      "cart-frontend",
+      "shipping-router"
+    ],
+    "symptom": [
+      "a p99 latency spike on /v1/checkout",
+      "cascading 503 upstream timeouts",
+      "a gRPC deadline exceeded storm",
+      "a pod OOMKill crash loop",
+      "a Kafka consumer lag surge",
+      "connection pool exhaustion"
+    ],
+    "region": ["us-central1", "us-east1", "eu-west1", "ap-northeast1"],
+    "cluster": ["prod-k8s-us-01", "prod-k8s-us-02", "prod-k8s-eu-01", "prod-k8s-ap-01"],
+    "span_op": [
+      "POST /v1/checkout",
+      "grpc.PaymentService/Authorize",
+      "sql.SELECT orders",
+      "redis.GET session_lock",
+      "kafka.Produce order_events"
+    ],
+    "log_index": [
+      "app-logs-2026.12",
+      "ingress-nginx-2026.12",
+      "istio-proxy-2026.12",
+      "k8s-events-2026.12"
+    ],
+    "path": [
+      "services/checkout/handler.go",
+      "services/payment/client.go",
+      "services/inventory/pool.go",
+      "services/fulfillment/consumer.go",
+      "deploy/helm/values-prod.yaml"
+    ],
+    "symbol": [
+      "AuthorizePayment",
+      "AcquireConn",
+      "HandleCheckout",
+      "CommitReservation",
+      "FlushBatch"
+    ],
+    "metric": [
+      "http_request_duration_seconds_bucket",
+      "grpc_server_handled_total",
+      "db_pool_wait_seconds",
+      "container_memory_working_set_bytes",
+      "kafka_consumergroup_lag"
+    ]
+  },
+  "tool_names": [
+    "query_prometheus",
+    "list_prometheus_alerts",
+    "search_jaeger_traces",
+    "get_jaeger_trace",
+    "search_opensearch_logs",
+    "aggregate_opensearch_errors",
+    "get_k8s_workload_status",
+    "get_recent_deployments",
+    "read_source_file",
+    "grep_source_code",
+    "write_rca_report"
+  ],
+  "tool_descriptions": {
+    "query_prometheus": "Execute an instant or range PromQL query against Prometheus for a target service, metric, and cluster over a trailing time window, returning sampled percentile, throughput, and saturation series. Use this early to confirm exact onset timestamps, distinguish sudden step-changes from gradual resource leaks, and compare affected services against healthy peers in the same cluster.",
+    "list_prometheus_alerts": "List active and recently resolved Alertmanager alerts scoped to a service and cluster, including alert severity, firing duration, and alert labels. Use this first during incident triage to see the full blast radius of concurrent symptoms before diving into individual metrics, traces, or log streams.",
+    "search_jaeger_traces": "Search Jaeger distributed traces for a service and operation name filtered by minimum duration or error status, returning candidate trace IDs with total duration, span counts, and HTTP or gRPC status codes. Use this to identify concrete outlier traces that exhibit the reported latency spike or failure mode.",
+    "get_jaeger_trace": "Retrieve the complete span waterfall for a specific Jaeger trace ID, showing parent-child call hierarchy, per-span latency, error tags, and downstream database or RPC timings. Use this after search_jaeger_traces surfaces slow or failing traces to pinpoint which exact hop in the service graph dominates critical-path latency.",
+    "search_opensearch_logs": "Query structured application, ingress, or service-mesh logs stored in OpenSearch by index pattern, service name, and query string, returning matching timestamped entries with severity, pod name, and error payloads. Use this to recover exact exception messages, retry exhaustion events, and upstream timeout details tied to the incident window.",
+    "aggregate_opensearch_errors": "Run an OpenSearch aggregation over an index and service to group error logs by exception signature, HTTP status code, and pod revision over a trailing window. Use this to determine whether errors are concentrated on a newly rolled-out canary replica or spread uniformly across the entire deployment.",
+    "get_k8s_workload_status": "Inspect Kubernetes Deployment and Pod status for a service in a cluster, returning replica readiness, container restart counts, OOMKilled termination reasons, CPU throttling, and recent scheduling events. Use this to confirm whether infrastructure or pod lifecycle churn is driving application-level errors.",
+    "get_recent_deployments": "List recent container image rollouts, Helm value updates, and git commit SHAs deployed to a service in a cluster, along with rollout timestamps and authors. Cross-reference deploy timestamps against Prometheus onset times and OpenSearch error spikes to determine whether a recent change triggered the incident.",
+    "read_source_file": "Read numbered lines from a service source file or deployment manifest in the repository, optionally bounded by start_line and end_line. Use this once telemetry points to a suspect handler, client retry policy, pool configuration, or manifest limit so you can verify the exact bug mechanism in code.",
+    "grep_source_code": "Search the service repository for a literal string, symbol name, or error message pattern, optionally scoped to a path prefix, and return matching file paths and line numbers. Use this to trace callers of a failing function or locate where an error string observed in OpenSearch is emitted.",
+    "write_rca_report": "Submit the final structured root-cause-analysis report for the incident, detailing the confirmed root cause, correlated Prometheus/Jaeger/OpenSearch evidence timeline, affected source file and symbol, and recommended immediate mitigation plus long-term fix. Call this only once after read-only telemetry and code inspection have established the root cause."
+  },
+  "tool_parameters": {
+    "query_prometheus": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Target microservice name."},
+        "metric": {"type": "string", "description": "Prometheus metric name to query."},
+        "cluster": {"type": "string", "description": "Kubernetes cluster label."},
+        "window": {
+          "type": "string",
+          "enum": ["5m", "15m", "30m", "1h", "6h"],
+          "description": "Trailing range window for the PromQL query."
+        }
+      },
+      "required": ["service", "metric", "cluster"]
+    },
+    "list_prometheus_alerts": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Microservice label to filter alerts."},
+        "cluster": {"type": "string", "description": "Cluster label to filter alerts."},
+        "region": {"type": "string", "description": "Cloud region label."}
+      },
+      "required": ["service", "cluster"]
+    },
+    "search_jaeger_traces": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Jaeger service name."},
+        "span_op": {"type": "string", "description": "Operation name to filter spans."},
+        "min_duration_ms": {"type": "integer", "description": "Minimum trace duration threshold in milliseconds."},
+        "limit": {"type": "integer", "description": "Maximum number of traces to return."}
+      },
+      "required": ["service", "span_op"]
+    },
+    "get_jaeger_trace": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Root service associated with the trace."},
+        "trace_id": {"type": "string", "description": "Hex trace identifier from search_jaeger_traces."},
+        "span_op": {"type": "string", "description": "Optional span operation to highlight."}
+      },
+      "required": ["service", "trace_id"]
+    },
+    "search_opensearch_logs": {
+      "type": "object",
+      "properties": {
+        "log_index": {"type": "string", "description": "OpenSearch index pattern to search."},
+        "service": {"type": "string", "description": "Microservice name filter."},
+        "query": {"type": "string", "description": "Lucene or keyword query string."},
+        "limit": {"type": "integer", "description": "Maximum number of log hits to return."}
+      },
+      "required": ["log_index", "service", "query"]
+    },
+    "aggregate_opensearch_errors": {
+      "type": "object",
+      "properties": {
+        "log_index": {"type": "string", "description": "OpenSearch index pattern."},
+        "service": {"type": "string", "description": "Microservice name filter."},
+        "window": {
+          "type": "string",
+          "enum": ["15m", "30m", "1h", "4h"],
+          "description": "Trailing aggregation window."
+        }
+      },
+      "required": ["log_index", "service"]
+    },
+    "get_k8s_workload_status": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Kubernetes deployment/service name."},
+        "cluster": {"type": "string", "description": "Target cluster name."},
+        "region": {"type": "string", "description": "Region of the cluster."}
+      },
+      "required": ["service", "cluster"]
+    },
+    "get_recent_deployments": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Microservice name."},
+        "cluster": {"type": "string", "description": "Target cluster name."},
+        "limit": {"type": "integer", "description": "Number of recent rollouts to return."}
+      },
+      "required": ["service"]
+    },
+    "read_source_file": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Repository-relative file path to inspect."},
+        "start_line": {"type": "integer", "description": "1-based start line."},
+        "end_line": {"type": "integer", "description": "1-based end line."}
+      },
+      "required": ["path"]
+    },
+    "grep_source_code": {
+      "type": "object",
+      "properties": {
+        "pattern": {"type": "string", "description": "Regex or literal string to search for."},
+        "path": {"type": "string", "description": "Optional path prefix to scope search."},
+        "symbol": {"type": "string", "description": "Optional symbol name to focus on."}
+      },
+      "required": ["pattern"]
+    },
+    "write_rca_report": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Primary affected microservice."},
+        "cluster": {"type": "string", "description": "Affected cluster."},
+        "body": {
+          "type": "string",
+          "description": "Structured RCA narrative with evidence timeline, root cause, and remediation.",
+          "x-payload-tokens": 450
+        }
+      },
+      "required": ["service", "body"]
+    }
+  },
+  "result_templates": {
+    "query_prometheus": "prometheus query metric={metric} service={service} cluster={cluster} region={region}\n| timestamp | p50_ms | p95_ms | p99_ms | rps | err_pct |\n| {t0} | {p50_ms} | {p95_ms} | {p99_ms} | {rps0} | {error_rate_pct}% |\n| {t1} | {p50_ms1} | {p95_ms1} | {p99_ms1} | {rps1} | {err_pct1}% |\n| {t2} | {p50_ms2} | {p95_ms2} | {p99_ms2} | {rps2} | {err_pct2}% |",
+    "list_prometheus_alerts": "alertmanager active alerts cluster={cluster} service={service} region={region} ({count0} firing):\n  [CRITICAL] HighP99Latency service={service} since={t0} symptom={symptom}\n  [WARNING]  PoolSaturation service={service} in_use={in_use0}/{max0} since={t1}\n  [WARNING]  Elevated5xxRate service={service} err_pct={error_rate_pct}% since={t2}",
+    "search_jaeger_traces": "jaeger traces service={service} op={span_op} ({count0} matches):\n  trace_id=9a4f{n0}b2c1 duration_ms={p99_ms} spans={spans0} status={status0} started={t0}\n  trace_id=7e1c{n1}d4a8 duration_ms={p95_ms} spans={spans1} status={status1} started={t1}\n  trace_id=3b8d{n2}f6e2 duration_ms={p50_ms} spans={spans2} status={status2} started={t2}",
+    "get_jaeger_trace": "jaeger waterfall trace_id=9a4f{n0}b2c1 root={service} op={span_op} total_ms={p99_ms} spans={spans0}:\n  [0ms..{p99_ms}ms] {service} {span_op} http.status={status0}\n    [12ms..{ms0}ms] {service} {symbol} wait_pool=true in_use={in_use0}/{max0}\n    [{ms1}ms..{ms2}ms] downstream_rpc error=DEADLINE_EXCEEDED retries={count1} at={t0}",
+    "search_opensearch_logs": "opensearch index={log_index} service={service} hits={count0} took_ms={ms0}:\n  {t0} level=ERROR pod={service}-{n0} symbol={symbol} msg=context deadline exceeded in {span_op} status={status0}\n  {t1} level=WARN  pod={service}-{n1} pool_wait_ms={ms1} active={in_use0}/{max0} metric={metric}\n  {t2} level=ERROR pod={service}-{n0} path={path} retry budget exhausted after {count1} attempts",
+    "aggregate_opensearch_errors": "opensearch error buckets index={log_index} service={service} total_errors={errors0}:\n  bucket=context_deadline_exceeded  count={count0}  status={status0}  pod_rev=rev-{n0}\n  bucket=pool_acquire_timeout       count={count1}  status={status1}  pod_rev=rev-{n0}\n  bucket=upstream_reset_before_hdr  count={count2}  status={status2}  pod_rev=rev-{n1}",
+    "get_k8s_workload_status": "k8s deployment/{service} cluster={cluster} region={region}:\n  replicas: ready={count0} unavailable={count1} restarts_1h={count2}\n  pod {service}-rev{n0}-a1  phase=Running  restarts={n1}  mem_pct={pct0}%  last_reason=OOMKilled\n  pod {service}-rev{n0}-b2  phase=Running  restarts={n2}  mem_pct={pct1}%  cpu_throttled=true\n  event {t0}: Readiness probe failed: HTTP probe failed with statuscode {status0}",
+    "get_recent_deployments": "recent deployments service={service} cluster={cluster}:\n  rev-{n0}  sha=c8f{n1}a2  deployed={t0}  by=release-bot  status=rolled-out  file={path}\n  rev-{n2}  sha=41d{n3}e9  deployed={t1}  by=eng-{n4}     status=superseded  file={path}",
+    "read_source_file": "{path} (service={service})\n  {n0} | func {symbol}(ctx context.Context, req *Request) (*Response, error)\n  {n1} |     conn, err := s.pool.Acquire(ctx) // missing per-call timeout guard\n  {n2} |     if err != nil return nil, err\n  {n3} |     defer conn.Release()\n  {n4} |     return s.client.Call(ctx, req)\n(showing {count0} of {count1} lines)",
+    "grep_source_code": "grep matches ({count0} hits) service={service}:\n  {path}:{n0}: func {symbol}(ctx context.Context, req *Request)\n  {path}:{n1}: conn, err := s.pool.Acquire(ctx)\n  deploy/helm/values-prod.yaml:{n2}: maxOpenConns: {max0}  # tuned in rev-{n3}",
+    "write_rca_report": "rca report saved for service={service} cluster={cluster} incident=INC-{n0} at={t0} sections={count0} status=published",
+    "default": "telemetry result service={service} cluster={cluster} metric={metric} value={n0} at={t0}"
+  },
+  "objective_template": "{verb} {symptom} in {service} ({cluster}, {region}): correlate Prometheus metrics, Jaeger traces, OpenSearch logs, and source code to isolate the root cause and recommend remediation.",
+  "followup_templates": [
+    "Does the error bucket in {log_index} isolate the regression to the latest rollout of {service} in {cluster}?",
+    "Can you trace {span_op} in Jaeger and confirm whether {symbol} in {path} is holding the bottleneck?",
+    "Are other replicas in {region} experiencing {symptom}, or is the blast radius confined to {cluster}?",
+    "What immediate rollback or config mitigation resolves {symptom} on {service} with minimal customer impact?"
+  ],
+  "followup_connectives": ["Following up, ", "Next, ", "Also check — ", "Before closing the incident, "],
+  "intro_doc_templates": [
+    "----- PAGERDUTY INCIDENT INC-{n0} ({cluster} / {region}) -----\nService: {service}   Severity: SEV-1   Triggered: {t0}\nAlert: {symptom}\n\nPrometheus snapshot ({metric}):\n  p50={p50_ms}ms  p95={p95_ms}ms  p99={p99_ms}ms  err_rate={error_rate_pct}%  rps={rps0}\nJaeger slow-span alert:\n  op={span_op}  spans={spans0}  http_status={status0}\nOpenSearch spike ({log_index}):\n  {errors0} error logs in last 15m referencing {symbol} ({path})\n\nPlease correlate telemetry across Prometheus, Jaeger, OpenSearch, Kubernetes, and source code to determine the root cause and recommend remediation.\n--------------------------------------------------------------\n",
+    "ALERTMANAGER DIGEST — {cluster} ({region}) — {t0}\nFiring alert on {service}: {symptom}\n  - metric {metric} breached SLO (p99={p99_ms}ms, err_pct={error_rate_pct}%)\n  - Jaeger traces for {span_op} report DEADLINE_EXCEEDED after {ms0}ms\n  - OpenSearch index {log_index} logged {count0} pool wait warnings near {t1}\n  - Recent deploy modified {path} (symbol {symbol})\nInvestigate and produce an evidence-backed root cause analysis.\n"
+  ],
+  "filler_templates": [
+    "{t0} prometheus cluster={cluster} region={region} service={service} metric={metric} p50={p50_ms}ms p95={p95_ms}ms p99={p99_ms}ms err_pct={error_rate_pct}%",
+    "{t0} jaeger trace=9a4f{n0}b2 service={service} op={span_op} duration_ms={ms0} spans={spans0} status={status0}",
+    "{t0} opensearch index={log_index} service={service} level=ERROR symbol={symbol} path={path} msg=deadline_exceeded wait_ms={ms1}",
+    "{t0} k8s cluster={cluster} pod={service}-{n0} event=BackOff restarts={count0} mem_pct={pct0}%",
+    "{t0} pool_stats service={service} in_use={in_use0}/{max0} queue_depth={count1} wait_ms={ms2}",
+    "{t0} istio-proxy service={service} upstream_status={status0} upstream_ms={ms0} retries={count0}",
+    "{t0} deploy_audit service={service} cluster={cluster} rev=rev-{n0} file={path} symbol={symbol} status=complete",
+    "{t0} alertmanager cluster={cluster} service={service} state=firing symptom={symptom} burn_rate={n1}"
+  ],
+  "payload_templates": [
+    "Executive Summary: At {t0}, {service} in {cluster} ({region}) experienced {symptom} with p99 latency climbing to {p99_ms}ms and error rate reaching {error_rate_pct}%.",
+    "Root Cause: Deployment rev-{n0} modified {path} in function {symbol}, removing the bounded acquire timeout under pool contention (in_use={in_use0}/{max0}) during {span_op}.",
+    "Prometheus Evidence: Querying {metric} for {service} in {cluster} showed a sharp step increase at {t0}, moving p95 from {p50_ms}ms to {p95_ms}ms and p99 to {p99_ms}ms at {rps0} rps.",
+    "Jaeger Trace Correlation: Slow traces on {span_op} spanning {spans0} spans spent {ms0}ms blocked inside {symbol} before failing with status {status0} and DEADLINE_EXCEEDED.",
+    "OpenSearch Log Analysis: Aggregating index {log_index} surfaced {errors0} errors concentrated in pods running rev-{n0}, with repeated pool_acquire_timeout warnings preceding pod restarts.",
+    "Immediate Mitigation: Roll back {service} in {cluster} to rev-{n1} and restore maxOpenConns headroom in deploy/helm/values-prod.yaml; verify p99 drops below SLO over a 15-minute soak.",
+    "Follow-up Actions: Add a strict context deadline inside {symbol} ({path}), add a load-test regression gate for {span_op}, and add an alert on {metric} saturation before queue exhaustion."
+  ],
+  "compaction_summary_template": "{verb} {symptom} in {service} ({cluster}, {region}; suspect {path}::{symbol}). So far: ran {tool_a}, {tool_b}, and {tool_c}; correlated firing Prometheus metrics with Jaeger slow spans and OpenSearch error logs. Root cause hypothesis is narrowing; continuing verification before writing the final RCA."
+}

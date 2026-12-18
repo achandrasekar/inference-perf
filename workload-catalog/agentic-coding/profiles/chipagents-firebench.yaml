@@ -1,0 +1,130 @@
+# chipagents-firebench (firebench) Profile — RTL/Verilog Chip Design & EDA Loops
+#
+# Models end-to-end ASIC/FPGA RTL design using the rtl_chip_design theme
+# (SystemVerilog edits, Verilator lint, cycle-accurate simulation, VCD/FST
+# waveform inspection, logic synthesis, static timing analysis, and formal
+# equivalence checking). Features large RTL/netlist observations
+# (shared_system_prompt_len: 3000, tool_result_tokens mean 2500), cross-session
+# theme prefix sharing (system_head_scope: theme), long EDA compile/simulation/
+# synthesis waits (lognormal mean 18s, max 60s), and mid-loop context
+# compaction at 96k -> 24k tokens.
+#
+# Primary llm-d stress vector: KV-cache retention and host/tier offloading
+# survival across 18-60s EDA idle gaps under multi-tenant GPU KV pressure
+# (size concurrent_sessions so sum(live KV) >= 1.5-3x replica KV capacity),
+# combined with large-context RTL prefill.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 16
+      concurrent_sessions: 4
+      max_stage_duration: 7200
+    - num_sessions: 32
+      concurrent_sessions: 8
+      max_stage_duration: 7200
+    - num_sessions: 64
+      concurrent_sessions: 16
+      max_stage_duration: 7200
+    - num_sessions: 96
+      concurrent_sessions: 24
+      max_stage_duration: 7200
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 208
+    seed: 106
+    theme_mix:
+      rtl_chip_design:
+        weight: 1.0
+    shared_system_prompt_len: 3000
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 3
+      mean: 2
+    tool_loop_depth:
+      type: uniform
+      min: 10
+      max: 28
+      mean: 19
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 11
+      max: 11
+      mean: 11
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: fixed
+      min: 1
+      max: 1
+      mean: 1
+      std_dev: 0
+    fanout_probability: 0.0
+    max_depth: 1
+    max_events_per_session: 128
+    input_tokens_per_turn:
+      type: lognormal
+      min: 500
+      max: 8000
+      mean: 2000
+      std_dev: 1500
+    output_tokens_per_turn:
+      type: lognormal
+      min: 128
+      max: 4096
+      mean: 750
+      std_dev: 650
+    tool_result_tokens:
+      type: lognormal
+      min: 400
+      max: 12000
+      mean: 2500
+      std_dev: 2000
+    tool_call_latency_sec:
+      type: lognormal
+      min: 2
+      max: 60
+      mean: 18.0
+      std_dev: 15.0
+    user_think_time_sec:
+      type: lognormal
+      min: 5
+      max: 45
+      mean: 15.0
+      std_dev: 10.0
+    max_wait_ms: 60000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 96000
+        max: 96000
+        mean: 96000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 24000
+        max: 24000
+        mean: 24000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

@@ -1,0 +1,72 @@
+{
+  "input_sequence_length": {
+    "min": 3431,
+    "max": 63943,
+    "mean": 26245,
+    "standard_deviation": 16010,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 48,
+    "max": 4096,
+    "mean": 221,
+    "standard_deviation": 278,
+    "distribution_type": "log_normal"
+  },
+  "number_of_turns": {
+    "min": 5,
+    "max": 256,
+    "mean": 93,
+    "standard_deviation": 81,
+    "distribution_type": "log_normal"
+  },
+  "time_between_turns": {
+    "min": 0.25,
+    "max": 30.0,
+    "mean": 3.71,
+    "standard_deviation": 3.88,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 2000,
+    "max": 2000,
+    "mean": 2000,
+    "standard_deviation": 0,
+    "distribution_type": "normal"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 1,
+    "max": 13440,
+    "mean": 2519,
+    "standard_deviation": 1958,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "input_sequence_type_token_ratio": 0.05,
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "Session affinity routing",
+      "KV cache offloading",
+      "P/D disaggregation",
+      "Chunked prefill"
+    ],
+    "prefill_decode_ratio": 118.51,
+    "benchmarks": [
+      "CursorBench 4.1",
+      "Terminal-Bench 4.1",
+      "FrontierCode 2.0",
+      "SWE-sweep",
+      "SWE-bench",
+      "orca-bench",
+      "chipagents-firebench",
+      "swe-serve"
+    ],
+    "slos": {
+      "ttft_p95_ms": 5000,
+      "ttft_p95_ms_justification": "Agentic coding mixes interactive IDE loops (CursorBench, ~2s target) with deep autonomous tool loops, telemetry dumps, and RTL synthesis sessions whose prompts grow to 32k-96k tokens before mid-loop compaction (64k ceiling on the mixed default sweep). A 5000 ms P95 TTFT aligns with MLPerf Server tier ceilings (up to 6000 ms for large models in mlperf.conf) while preserving tight turn responsiveness across growing KV-cache prefixes.",
+      "itl_p99_ms": 100,
+      "itl_p99_ms_justification": "Matches the MLPerf Server tier TPOT band (80-200 ms/token at P99). While intermediate tool-call JSON payloads average ~221 tokens (yielding a ~118.5:1 prefill/decode ratio on the mixed sweep), interactive IDE edits and multi-file PR synthesis (FrontierCode) remain sensitive to long decode tails; 100 ms P99 bounds decode stall under high concurrency. Live stop_condition guards (swe-serve.yaml) use per-request tpot (time_per_output_token) as the runtime proxy for post-run ITL."
+    }
+  }
+}

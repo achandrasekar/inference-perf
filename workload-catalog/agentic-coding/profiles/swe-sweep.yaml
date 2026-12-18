@@ -1,0 +1,145 @@
+# SWE-sweep Profile — Sub-Agent Fan-Out & Mini-SWE Vision Harness
+#
+# Models multi-bug repository sweeps with high sub-agent delegation
+# (fanout_probability: 0.65, 2-4 parallel sub-agents per spawn, max_depth: 2),
+# cross-session theme prefix sharing (system_head_scope: theme), occasional
+# visual UI/render verification via synthetic 720p screenshots
+# (image_probability: 0.3, pin_resolution_per_session: true,
+# max_retained_images: 4), and mid-loop context compaction at 48k -> 14k tokens.
+#
+# Requires a vision-language model (VLM) server capable of accepting OpenAI
+# image_url parts alongside tool definitions (default: Qwen2.5-VL-72B-Instruct,
+# 128k native context window).
+#
+# Primary llm-d stress vector: burst concurrency amplification (each root
+# session spawns 2-4 concurrent sub-agent streams with isolated ::sa: suffixes),
+# heterogeneous root/sub-agent prefixes, vision-encoder prefill pressure, and
+# sliding-window runtime image eviction.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 16
+      concurrent_sessions: 4
+      max_stage_duration: 3600
+    - num_sessions: 32
+      concurrent_sessions: 8
+      max_stage_duration: 3600
+    - num_sessions: 64
+      concurrent_sessions: 16
+      max_stage_duration: 3600
+    - num_sessions: 96
+      concurrent_sessions: 24
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 208
+    seed: 104
+    theme_mix:
+      code_change_task:
+        weight: 1.0
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 3
+      mean: 2
+    fanout_probability: 0.65
+    sub_agents_per_spawn:
+      type: uniform
+      min: 2
+      max: 4
+      mean: 3
+    max_depth: 2
+    tool_loop_depth:
+      type: uniform
+      min: 4
+      max: 12
+      mean: 8
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 10
+      max: 10
+      mean: 10
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 2
+      mean: 1.5
+    max_events_per_session: 384
+    input_tokens_per_turn:
+      type: lognormal
+      min: 250
+      max: 4000
+      mean: 1000
+      std_dev: 800
+    output_tokens_per_turn:
+      type: lognormal
+      min: 64
+      max: 3072
+      mean: 480
+      std_dev: 450
+    tool_result_tokens:
+      type: lognormal
+      min: 200
+      max: 6000
+      mean: 1400
+      std_dev: 1200
+    tool_call_latency_sec: "Min(Max(LogNormal(0.7, 0.8), 0.25), 15)"
+    user_think_time_sec:
+      type: lognormal
+      min: 2
+      max: 20
+      mean: 8.0
+      std_dev: 5.0
+    max_wait_ms: 20000
+    multimodal:
+      image:
+        count:
+          type: fixed
+          min: 1
+          max: 1
+          mean: 1
+          std_dev: 0
+        resolutions: "720p"
+        representation: jpeg
+      max_retained_images: 4
+      attachment: user_followup
+      image_probability: 0.3
+      pin_resolution_per_session: true
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 48000
+        max: 48000
+        mean: 48000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 14000
+        max: 14000
+        mean: 14000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

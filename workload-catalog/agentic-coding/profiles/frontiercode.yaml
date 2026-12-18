@@ -1,0 +1,119 @@
+# FrontierCode 2.0 Profile — High-OSL Production PR Synthesis & Review
+#
+# Models maintainer-mergeable pull-request engineering: 2-4 review/fix turns,
+# 6-15 tool steps reading large source files (tool_result_tokens mean 2200),
+# heavy decode output sequence lengths on final PR synthesis turns (mean 1400,
+# max 6000 tokens), cross-session theme prefix sharing, and mid-loop context
+# compaction (80k -> 20k).
+#
+# Primary llm-d stress vector: mixed prefill-heavy file reads + decode-heavy
+# patch synthesis, exercising prefill/decode (P/D) disaggregation balance.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 16
+      concurrent_sessions: 4
+      max_stage_duration: 3600
+    - num_sessions: 32
+      concurrent_sessions: 8
+      max_stage_duration: 3600
+    - num_sessions: 64
+      concurrent_sessions: 16
+      max_stage_duration: 3600
+    - num_sessions: 128
+      concurrent_sessions: 32
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 240
+    seed: 103
+    theme_mix:
+      code_change_task:
+        weight: 1.0
+    shared_system_prompt_len: 2500
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 2
+      max: 4
+      mean: 3
+    tool_loop_depth:
+      type: uniform
+      min: 6
+      max: 15
+      mean: 10.5
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 10
+      max: 10
+      mean: 10
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 2
+      mean: 1.5
+    fanout_probability: 0.0
+    max_depth: 1
+    max_events_per_session: 96
+    input_tokens_per_turn:
+      type: lognormal
+      min: 400
+      max: 6000
+      mean: 1600
+      std_dev: 1200
+    output_tokens_per_turn:
+      type: lognormal
+      min: 256
+      max: 6000
+      mean: 1400
+      std_dev: 1100
+    tool_result_tokens:
+      type: lognormal
+      min: 300
+      max: 10000
+      mean: 2200
+      std_dev: 1800
+    tool_call_latency_sec: "Min(Max(LogNormal(0.85, 0.75), 0.25), 15)"
+    user_think_time_sec:
+      type: lognormal
+      min: 3
+      max: 30
+      mean: 10.0
+      std_dev: 6.0
+    max_wait_ms: 30000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 80000
+        max: 80000
+        mean: 80000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 20000
+        max: 20000
+        mean: 20000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

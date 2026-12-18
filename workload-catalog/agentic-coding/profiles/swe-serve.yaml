@@ -1,0 +1,160 @@
+# swe-serve Profile — Multi-Stage Serving Goodput Sweep with SLO Guard
+#
+# Measures maximum sustainable coding-agent concurrency and goodput per replica
+# across a 5-stage concurrency ladder (4 -> 8 -> 16 -> 32 -> 64 concurrent
+# sessions). Every stage ramps initial sessions via session_rate (over 20-32s)
+# so the cold-start cohort never triggers a lockstep t=0 spike inside ttft[60s].
+#
+# Stage 0 runs a fixed 900s baseline window (duration: 900, >2.5x session p90 so
+# complete sessions finish cleanly rather than truncating). Stages 1-4 run up to
+# 900s guarded by a live SLO stop_condition:
+#   - Warm-up guard: t >= 120 (ensures the 60s sliding window [60s, 120s]
+#     excludes the initial session_rate ramp completely).
+#   - Debounce: hold: 30 consecutive evaluations (avoids sub-second false trips
+#     at high concurrency).
+#   - SLO proxy alignment: stop_condition checks quantile_over_time(0.95, ttft[60s]) > 5s
+#     and quantile_over_time(0.99, tpot[60s]) > 0.1s (100ms). Because inference-perf
+#     re-derives inter-token latency (ITL) post-run from raw stream chunks and does not
+#     expose an `itl` runtime series, live `tpot` (time_per_output_token) serves as the
+#     runtime proxy for config.json's `itl_p99_ms: 100` SLO.
+#
+# Interpreting stage results:
+#   Both time-bound expiry (t >= 900) and an SLO breach exit cleanly with stage
+#   status COMPLETED (as required by TraceSessionReplayLoadStage). Therefore, a
+#   stage whose observed stage_duration < 900s indicates an SLO breach, whereas
+#   a stage sustaining stage_duration >= 900s met the latency SLOs across the
+#   full measurement window.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      session_rate: 0.2
+      duration: 900
+    - concurrent_sessions: 8
+      session_rate: 0.25
+      stop_condition:
+        condition: "(t >= 900) | ((t >= 120) & (quantile_over_time(0.95, ttft[60s]) > 5)) | ((t >= 120) & (quantile_over_time(0.99, tpot[60s]) > 0.1))"
+        hold: 30
+    - concurrent_sessions: 16
+      session_rate: 0.5
+      stop_condition:
+        condition: "(t >= 900) | ((t >= 120) & (quantile_over_time(0.95, ttft[60s]) > 5)) | ((t >= 120) & (quantile_over_time(0.99, tpot[60s]) > 0.1))"
+        hold: 30
+    - concurrent_sessions: 32
+      session_rate: 1.0
+      stop_condition:
+        condition: "(t >= 900) | ((t >= 120) & (quantile_over_time(0.95, ttft[60s]) > 5)) | ((t >= 120) & (quantile_over_time(0.99, tpot[60s]) > 0.1))"
+        hold: 30
+    - concurrent_sessions: 64
+      session_rate: 2.0
+      stop_condition:
+        condition: "(t >= 900) | ((t >= 120) & (quantile_over_time(0.95, ttft[60s]) > 5)) | ((t >= 120) & (quantile_over_time(0.99, tpot[60s]) > 0.1))"
+        hold: 30
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 256
+    seed: 107
+    theme_mix:
+      code_change_task:
+        weight: 0.85
+      rca_incident_investigation:
+        weight: 0.15
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    turns_per_session:
+      type: lognormal
+      min: 1
+      max: 6
+      mean: 2.0
+      std_dev: 1.5
+    tool_loop_depth:
+      type: lognormal
+      min: 4
+      max: 28
+      mean: 12
+      std_dev: 7
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 10
+      max: 10
+      mean: 10
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: fixed
+      min: 1
+      max: 1
+      mean: 1
+      std_dev: 0
+    fanout_probability: 0.25
+    sub_agents_per_spawn:
+      type: uniform
+      min: 2
+      max: 3
+      mean: 2.5
+    max_depth: 2
+    max_events_per_session: 256
+    input_tokens_per_turn:
+      type: lognormal
+      min: 200
+      max: 4000
+      mean: 900
+      std_dev: 700
+    output_tokens_per_turn:
+      type: lognormal
+      min: 64
+      max: 4096
+      mean: 500
+      std_dev: 600
+    tool_result_tokens:
+      type: lognormal
+      min: 150
+      max: 6000
+      mean: 1300
+      std_dev: 1100
+    tool_call_latency_sec: "Min(Max(LogNormal(0.5, 0.8), 0.25), 15)"
+    user_think_time_sec:
+      type: lognormal
+      min: 2
+      max: 30
+      mean: 10.0
+      std_dev: 8.0
+    max_wait_ms: 30000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 48000
+        max: 48000
+        mean: 48000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 14000
+        max: 14000
+        mean: 14000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true
+  goodput:
+    constraints:
+      ttft: 5.0
+      tpot: 0.1

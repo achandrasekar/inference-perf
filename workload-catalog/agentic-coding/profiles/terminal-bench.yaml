@@ -1,0 +1,116 @@
+# Terminal-Bench 4.1 Profile — Autonomous Docker CLI Sandbox Tasks
+#
+# Models autonomous single-turn container CLI tasks with zero code hints:
+# deep sequential bash/test tool loops (12-40 steps), stdout/stderr tool
+# observations (lognormal mean 1400 tokens), sub-second to 15s command
+# execution latency, cross-session theme prefix sharing, and mid-loop context
+# compaction (32k -> 10k).
+#
+# For verbatim replay of recorded Harbor ATIF trajectories from Terminal-Bench,
+# see profiles/harbor-atif-replay.yaml.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 32
+      concurrent_sessions: 8
+      max_stage_duration: 1800
+    - num_sessions: 64
+      concurrent_sessions: 16
+      max_stage_duration: 1800
+    - num_sessions: 128
+      concurrent_sessions: 32
+      max_stage_duration: 1800
+    - num_sessions: 192
+      concurrent_sessions: 48
+      max_stage_duration: 1800
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 416
+    seed: 102
+    theme_mix:
+      code_change_task:
+        weight: 1.0
+    shared_system_prompt_len: 1800
+    system_head_scope: theme
+    turns_per_session:
+      type: fixed
+      min: 1
+      max: 1
+      mean: 1
+      std_dev: 0
+    tool_loop_depth:
+      type: lognormal
+      min: 12
+      max: 40
+      mean: 22
+      std_dev: 8
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 8
+      max: 8
+      mean: 8
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: fixed
+      min: 1
+      max: 1
+      mean: 1
+      std_dev: 0
+    fanout_probability: 0.0
+    max_depth: 1
+    max_events_per_session: 64
+    input_tokens_per_turn:
+      type: lognormal
+      min: 200
+      max: 2500
+      mean: 650
+      std_dev: 450
+    output_tokens_per_turn:
+      type: lognormal
+      min: 48
+      max: 1536
+      mean: 260
+      std_dev: 240
+    tool_result_tokens:
+      type: lognormal
+      min: 200
+      max: 6000
+      mean: 1400
+      std_dev: 1100
+    tool_call_latency_sec: "Min(Max(LogNormal(0.7, 0.8), 0.2), 15)"
+    max_wait_ms: 15000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 32000
+        max: 32000
+        mean: 32000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 10000
+        max: 10000
+        mean: 10000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

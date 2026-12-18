@@ -1,0 +1,78 @@
+# SWE-bench Real Trajectory Replay Profile (SWE-smith-trajectories)
+#
+# Replays verbatim multi-turn software-engineering trajectories from
+# SWE-bench/SWE-smith-trajectories (split: tool — dataset provides 'tool',
+# 'xml', and 'ticks' splits) via inference-perf's universal
+# agent_trajectory_replay generator (OpenAI chat message schema).
+#
+# Each stage schedules num_sessions >= 4x concurrent_sessions for steady-state
+# measurement (252 total sessions drawn from num_dataset_entries: 256). To sweep
+# higher concurrencies (e.g. 64+), scale num_dataset_entries accordingly or set
+# duplicate_sessions_target (with disable_output_substitution: false).
+#
+# Deterministic KV-cache / prefix-routing parity mode:
+#   To compare llm-d prefix-aware routing weights, KV offloading tiers, or P/D
+#   disaggregation ratios with byte-identical prompts and exact decode lengths,
+#   set:
+#     server.ignore_eos: true
+#     data.agent_trajectory_replay.disable_output_substitution: true
+#
+# Note: For OpenTelemetry-captured SWE-bench traces from
+# Exgentic/agent-llm-traces-v2, see workload-catalog/agentic-trace-replay/ and
+# filter with: "lambda x: 'swe' in str(x.get('benchmark', '')).lower()".
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 20
+      concurrent_sessions: 4
+      max_stage_duration: 3600
+    - num_sessions: 40
+      concurrent_sessions: 8
+      max_stage_duration: 3600
+    - num_sessions: 64
+      concurrent_sessions: 16
+      max_stage_duration: 3600
+    - num_sessions: 128
+      concurrent_sessions: 32
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+  # Flip to true together with disable_output_substitution: true for deterministic parity runs.
+  ignore_eos: false
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    hf_dataset_path:
+      path: SWE-bench/SWE-smith-trajectories
+      split: tool
+      streaming: true
+    format: openai_messages
+    num_dataset_entries: 256
+    use_static_model: true
+    static_model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+    # Keep sessions whose peak prompt+output fits a 128k served window and have >= 4 turns.
+    filter: "lambda x: x.get('max_tokens', 0) < 120000 and x.get('num_turns', 0) >= 4"
+    default_step_wait_ms: 1500
+    max_wait_ms: 15000
+    # Set true (+ server.ignore_eos: true) for deterministic verbatim KV-cache parity replay.
+    disable_output_substitution: false
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

@@ -1,0 +1,125 @@
+# CursorBench 4.1 Profile — Interactive IDE Developer-Agent Sessions
+#
+# Models interactive IDE multi-file coding sessions: 3-8 human follow-up turns
+# separated by realistic developer think pauses (lognormal mean 18s), 2-6 tool
+# calls per turn over repository maps and file reads, moderate context
+# compaction (48k -> 12k), cross-session theme prefix sharing
+# (system_head_scope: theme), and ramp-limited closed-loop arrivals
+# (session_rate + concurrent_sessions).
+#
+# Primary llm-d stress vector: tight interactive TTFT (<2s), cross-session
+# system/catalog prefix caching, and KV-cache prefix persistence across
+# multi-turn human think pauses via session affinity.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 32
+      concurrent_sessions: 8
+      session_rate: 0.5
+      max_stage_duration: 3600
+    - num_sessions: 64
+      concurrent_sessions: 16
+      session_rate: 1.0
+      max_stage_duration: 3600
+    - num_sessions: 128
+      concurrent_sessions: 32
+      session_rate: 1.5
+      max_stage_duration: 3600
+    - num_sessions: 256
+      concurrent_sessions: 64
+      session_rate: 2.0
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 480
+    seed: 101
+    theme_mix:
+      code_change_task:
+        weight: 1.0
+    shared_system_prompt_len: 2500
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 3
+      max: 8
+      mean: 5.5
+    tool_loop_depth:
+      type: uniform
+      min: 2
+      max: 6
+      mean: 4
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 10
+      max: 10
+      mean: 10
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 2
+      mean: 1.5
+    fanout_probability: 0.0
+    max_depth: 1
+    max_events_per_session: 96
+    input_tokens_per_turn:
+      type: lognormal
+      min: 150
+      max: 4000
+      mean: 800
+      std_dev: 650
+    output_tokens_per_turn:
+      type: lognormal
+      min: 64
+      max: 2048
+      mean: 380
+      std_dev: 350
+    tool_result_tokens:
+      type: lognormal
+      min: 100
+      max: 6000
+      mean: 1200
+      std_dev: 1100
+    tool_call_latency_sec: "Min(Max(LogNormal(0.1, 0.7), 0.2), 8)"
+    user_think_time_sec:
+      type: lognormal
+      min: 2
+      max: 45
+      mean: 18.0
+      std_dev: 12.0
+    max_wait_ms: 45000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 48000
+        max: 48000
+        mean: 48000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 12000
+        max: 12000
+        mean: 12000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

@@ -1,0 +1,138 @@
+# Agentic Coding — Mixed Primary Benchmark Sweep
+#
+# Combines software-engineering code edits (code_change_task, 60%), on-call root
+# cause analysis (rca_incident_investigation, 20%), and RTL/Verilog hardware
+# design (rtl_chip_design, 20%) with realistic tool-observation KV growth,
+# probabilistic sub-agent fan-out, sawtooth context compaction, cross-session
+# theme prefix sharing (system_head_scope: theme), and llm-d router session
+# affinity (x-session-token).
+#
+# Swap server.model_name, tokenizer.pretrained_model_name_or_path, and
+# server.base_url for your target serving endpoint.
+# Note: max_model_len is intentionally omitted because mid-loop
+# context_compaction caps live prompt growth at 64k tokens (compacting to 16k),
+# well inside Qwen3-Coder-30B-A3B-Instruct's 262k native context window.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 32
+      concurrent_sessions: 8
+      session_rate: 0.5
+      max_stage_duration: 3600
+    - num_sessions: 64
+      concurrent_sessions: 16
+      session_rate: 1.0
+      max_stage_duration: 3600
+    - num_sessions: 128
+      concurrent_sessions: 32
+      session_rate: 2.0
+      max_stage_duration: 3600
+    - num_sessions: 192
+      concurrent_sessions: 48
+      session_rate: 3.0
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 416
+    seed: 42
+    theme_mix:
+      code_change_task:
+        weight: 0.60
+      rca_incident_investigation:
+        weight: 0.20
+      rtl_chip_design:
+        weight: 0.20
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    turns_per_session:
+      type: lognormal
+      min: 1
+      max: 8
+      mean: 2.5
+      std_dev: 2.0
+    tool_loop_depth:
+      type: lognormal
+      min: 4
+      max: 24
+      mean: 10
+      std_dev: 6
+    tool_catalog_size_per_agent:
+      type: fixed
+      min: 10
+      max: 10
+      mean: 10
+      std_dev: 0
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 2
+      mean: 1.5
+    fanout_probability: 0.3
+    sub_agents_per_spawn:
+      type: uniform
+      min: 2
+      max: 3
+      mean: 2.5
+    max_depth: 2
+    max_events_per_session: 256
+    input_tokens_per_turn:
+      type: lognormal
+      min: 200
+      max: 4000
+      mean: 900
+      std_dev: 700
+    output_tokens_per_turn:
+      type: lognormal
+      min: 64
+      max: 4096
+      mean: 550
+      std_dev: 650
+    tool_result_tokens:
+      type: lognormal
+      min: 150
+      max: 8000
+      mean: 1500
+      std_dev: 1400
+    tool_call_latency_sec: "Min(Max(LogNormal(0.9, 0.85), 0.25), 30)"
+    user_think_time_sec:
+      type: lognormal
+      min: 2
+      max: 45
+      mean: 12.0
+      std_dev: 10.0
+    max_wait_ms: 30000
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        min: 64000
+        max: 64000
+        mean: 64000
+        std_dev: 0
+      target_tokens:
+        type: fixed
+        min: 16000
+        max: 16000
+        mean: 16000
+        std_dev: 0
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

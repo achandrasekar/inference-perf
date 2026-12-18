@@ -1,0 +1,276 @@
+{
+  "name": "rtl_chip_design",
+  "system_prompt": "You are an autonomous RTL hardware-design and verification agent working on a synthesizable SystemVerilog/Verilog ASIC and FPGA codebase. Inspect RTL modules and timing constraints, run Verilator lint and cycle-accurate testbench simulations, inspect VCD/FST waveforms, run logic synthesis and static timing analysis (STA), and produce clean synthesizable RTL edits that pass functional verification, formal equivalence, and timing closure.",
+  "verbs": ["Fix", "Optimize", "Verify", "Close", "Debug", "Synthesize"],
+  "entities": {
+    "module": [
+      "axi4_crossbar",
+      "noc_router_vc",
+      "systolic_mac_array",
+      "dma_scatter_gather",
+      "l2_cache_ctrl",
+      "pcie_tlp_framer"
+    ],
+    "symptom": [
+      "a setup timing violation on the pipeline stage",
+      "a Verilator width-mismatch and latch inference warning",
+      "an AXI4 handshake deadlock under backpressure",
+      "a clock-domain crossing metastability error",
+      "a post-synthesis formal equivalence mismatch",
+      "an SRAM bank-conflict stall regression"
+    ],
+    "rtl_path": [
+      "rtl/noc/noc_router_vc.sv",
+      "rtl/axi/axi4_crossbar.sv",
+      "rtl/compute/systolic_mac_array.sv",
+      "rtl/dma/dma_scatter_gather.sv",
+      "rtl/cache/l2_cache_ctrl.sv",
+      "rtl/io/pcie_tlp_framer.sv"
+    ],
+    "signal": [
+      "r_valid_q",
+      "w_grant_arb",
+      "m_axi_awready",
+      "pipe_acc_d",
+      "fifo_full_r",
+      "stall_req_n"
+    ],
+    "clock_domain": [
+      "clk_core_1200mhz",
+      "clk_noc_800mhz",
+      "clk_axi_400mhz",
+      "clk_ddr_667mhz"
+    ],
+    "testbench": [
+      "tb_axi4_backpressure",
+      "tb_noc_credit_flow",
+      "tb_mac_bf16_accum",
+      "tb_dma_burst_wrap",
+      "tb_l2_coherency"
+    ],
+    "corner": [
+      "ssg_0p72v_125c",
+      "tt_0p80v_25c",
+      "ffg_0p88v_m40c"
+    ]
+  },
+  "tool_names": [
+    "read_rtl",
+    "grep_rtl",
+    "edit_rtl",
+    "write_rtl",
+    "apply_rtl_patch",
+    "run_verilator_lint",
+    "run_rtl_sim",
+    "inspect_waveform",
+    "run_synthesis",
+    "read_timing_report",
+    "run_formal_check"
+  ],
+  "tool_descriptions": {
+    "read_rtl": "Read numbered SystemVerilog/Verilog source lines or SDC timing constraints from an RTL file in the design repository, optionally limited to a start_line/end_line window. Use this to inspect combinational cones, pipeline registers, FSM state transitions, and handshake logic before editing.",
+    "grep_rtl": "Search across the RTL hierarchy for a module instantiation, parameter, signal name, or lint pragma, returning file paths and line numbers. Use this to trace fan-in and fan-out of a critical-path signal or find every clock-domain crossing touching a target module.",
+    "edit_rtl": "Apply a targeted in-place SystemVerilog edit by replacing an exact old_string snippet with new_string in an RTL file and return the unified diff. Use this for localized RTL fixes such as inserting a pipeline register stage, fixing a reset clause, or resolving an inferred latch.",
+    "write_rtl": "Write a complete SystemVerilog module or verification testbench file and return the resulting byte count and diff summary. Use this when creating a new helper submodule, skid buffer, or unit testbench rather than applying many small incremental edits.",
+    "apply_rtl_patch": "Apply a multi-file unified diff patch spanning RTL modules, package headers, and SDC constraints in a single atomic call, reporting applied and rejected hunks. Use this when updating a module port interface alongside its parent wrapper and testbench.",
+    "run_verilator_lint": "Run Verilator in --lint-only -Wall mode against a target module and RTL path to catch width mismatches, combinational loops, inferred latches, unused signals, and undriven nets. Run this immediately after every RTL edit before launching longer simulation or synthesis jobs.",
+    "run_rtl_sim": "Compile and execute a cycle-accurate Verilator or SystemVerilog testbench simulation for a target module, returning pass/fail assertion results, simulated cycle counts, and the path to the generated FST/VCD waveform trace.",
+    "inspect_waveform": "Sample cycle-accurate signal values and bus handshake transitions from a simulation waveform trace around a trigger cycle for a specified testbench and signal. Use this to debug protocol deadlocks, off-by-one valid/ready bubbles, or unexpected X-propagation observed in run_rtl_sim.",
+    "run_synthesis": "Run logic synthesis on a target RTL module for a specified clock domain and PVT corner, mapping RTL into standard cells and returning cell area, flip-flop count, combinational depth, and synthesis warnings. Synthesis is a heavy EDA job; run after lint and functional simulation pass.",
+    "read_timing_report": "Run Static Timing Analysis (STA) on the synthesized netlist for a module, clock domain, and PVT corner, returning Worst Negative Slack (WNS), Total Negative Slack (TNS), failing endpoint count, and the top critical path stages with per-cell incremental delays.",
+    "run_formal_check": "Run bounded formal property verification and logical equivalence checking (LEC) comparing pre- and post-edit RTL modules up to a bounded cycle depth, reporting proven assertions, counterexample traces, or equivalence confirmation."
+  },
+  "tool_parameters": {
+    "read_rtl": {
+      "type": "object",
+      "properties": {
+        "rtl_path": {"type": "string", "description": "Repository-relative RTL or SDC file path."},
+        "start_line": {"type": "integer", "description": "1-based start line."},
+        "end_line": {"type": "integer", "description": "1-based end line."}
+      },
+      "required": ["rtl_path"]
+    },
+    "grep_rtl": {
+      "type": "object",
+      "properties": {
+        "pattern": {"type": "string", "description": "Regex or literal RTL identifier pattern."},
+        "module": {"type": "string", "description": "Optional module scope."},
+        "signal": {"type": "string", "description": "Optional signal name to trace."}
+      },
+      "required": ["pattern"]
+    },
+    "edit_rtl": {
+      "type": "object",
+      "properties": {
+        "rtl_path": {"type": "string", "description": "RTL file to edit."},
+        "old_string": {
+          "type": "string",
+          "description": "Exact existing SystemVerilog text to replace.",
+          "x-payload-tokens": 120
+        },
+        "new_string": {
+          "type": "string",
+          "description": "Replacement synthesizable SystemVerilog text.",
+          "x-payload-tokens": 160
+        }
+      },
+      "required": ["rtl_path", "old_string", "new_string"]
+    },
+    "write_rtl": {
+      "type": "object",
+      "properties": {
+        "rtl_path": {"type": "string", "description": "RTL file path to write."},
+        "module": {"type": "string", "description": "Top SystemVerilog module name."},
+        "content": {
+          "type": "string",
+          "description": "Full synthesizable SystemVerilog module contents.",
+          "x-payload-tokens": 600
+        }
+      },
+      "required": ["rtl_path", "content"]
+    },
+    "apply_rtl_patch": {
+      "type": "object",
+      "properties": {
+        "rtl_path": {"type": "string", "description": "Primary RTL file targeted by the patch."},
+        "patch": {
+          "type": "string",
+          "description": "Unified diff patch covering RTL and constraint files.",
+          "x-payload-tokens": 400
+        }
+      },
+      "required": ["rtl_path", "patch"]
+    },
+    "run_verilator_lint": {
+      "type": "object",
+      "properties": {
+        "rtl_path": {"type": "string", "description": "RTL file path to lint."},
+        "module": {"type": "string", "description": "Top module name."},
+        "strict": {"type": "boolean", "description": "Treat all Verilator warnings as errors."}
+      },
+      "required": ["rtl_path", "module"]
+    },
+    "run_rtl_sim": {
+      "type": "object",
+      "properties": {
+        "testbench": {"type": "string", "description": "Testbench target name."},
+        "module": {"type": "string", "description": "Design-under-test module name."},
+        "max_cycles": {"type": "integer", "description": "Cycle timeout limit for simulation."},
+        "dump_waveform": {"type": "boolean", "description": "Write FST waveform trace for debugging."}
+      },
+      "required": ["testbench", "module"]
+    },
+    "inspect_waveform": {
+      "type": "object",
+      "properties": {
+        "testbench": {"type": "string", "description": "Testbench whose waveform trace to inspect."},
+        "signal": {"type": "string", "description": "Hierarchical signal name to sample."},
+        "start_cycle": {"type": "integer", "description": "Starting clock cycle."},
+        "window_cycles": {"type": "integer", "description": "Number of cycles to display."}
+      },
+      "required": ["testbench", "signal"]
+    },
+    "run_synthesis": {
+      "type": "object",
+      "properties": {
+        "module": {"type": "string", "description": "Top RTL module to synthesize."},
+        "clock_domain": {"type": "string", "description": "Target clock domain constraint."},
+        "corner": {"type": "string", "description": "PVT timing/power library corner."}
+      },
+      "required": ["module", "clock_domain"]
+    },
+    "read_timing_report": {
+      "type": "object",
+      "properties": {
+        "module": {"type": "string", "description": "Synthesized module name."},
+        "clock_domain": {"type": "string", "description": "Clock domain to analyze."},
+        "corner": {"type": "string", "description": "PVT timing corner."},
+        "top_paths": {"type": "integer", "description": "Number of worst critical paths to display."}
+      },
+      "required": ["module", "clock_domain", "corner"]
+    },
+    "run_formal_check": {
+      "type": "object",
+      "properties": {
+        "module": {"type": "string", "description": "Module under formal verification."},
+        "rtl_path": {"type": "string", "description": "RTL file path."},
+        "depth": {"type": "integer", "description": "Bounded model checking cycle depth."}
+      },
+      "required": ["module", "rtl_path"]
+    }
+  },
+  "result_templates": {
+    "read_rtl": "{rtl_path} (module {module}, clock={clock_domain})\n  {n0} | always_ff @(posedge {clock_domain} or negedge rst_n) begin\n  {n1} |   if (!rst_n) begin\n  {n2} |     {signal} <= 1'b0;\n  {n3} |   end else if (!stall_in) begin\n  {n4} |     {signal} <= next_valid_d & grant_vec;\n  {n5} |   end\n  {n6} | end\n(showing {count0} of {count1} lines)",
+    "grep_rtl": "grep_rtl {count0} matches for {signal} in {module}:\n  {rtl_path}:{n0}:   logic {signal};\n  {rtl_path}:{n1}:   assign out_valid = {signal} & !fifo_full_r;\n  tb/{testbench}.sv:{n2}:   assert property (@(posedge {clock_domain}) {signal} |-> ready_ack);",
+    "edit_rtl": "edited {rtl_path} (module {module})\n--- a/{rtl_path}\n+++ b/{rtl_path}\n@@ -{n0},6 +{n0},8 @@\n-  assign out_data = comb_stage_a + comb_stage_b;\n+  always_ff @(posedge {clock_domain} or negedge rst_n)\n+    if (!rst_n) {signal} <= 1'b0;\n+    else        {signal} <= next_stage_d;\n1 file changed, {n1} insertions(+), {n2} deletions(-)",
+    "write_rtl": "wrote {rtl_path} (module {module}, {n0} bytes, {count0} lines) at {t0}; syntax_ok=true",
+    "apply_rtl_patch": "applied RTL patch to {count0} file(s): {rtl_path} (+{n0} -{n1}), constraints/{clock_domain}.sdc (+{n2} -0); hunks_rejected=0",
+    "run_verilator_lint": "verilator --lint-only -Wall {rtl_path} --top-module {module}\n%Warning-WIDTH: {rtl_path}:{n0}: Operator ADD expects 32 bits on RHS, got 16 bits near {signal}\n%Warning-LATCH: {rtl_path}:{n1}: Latch inferred for signal {signal} in combinational block\nSummary: {count0} warnings, {count1} errors in {dur0}ms",
+    "run_rtl_sim": "verilator sim target={testbench} dut={module} clock={clock_domain}\n  compiled in {dur0}ms; ran {n0}00 cycles\n  [FAIL] {testbench}::assert_no_deadlock at cycle {n1}: {signal}=1 while ready=0 for {count0} cycles\n  [PASS] {testbench}::reset_recovery_check\n  waveform written: build/waves/{testbench}.fst ({n2} KB)\n  result: {count1} failed, {count2} passed",
+    "inspect_waveform": "waveform {testbench}.fst signal={signal} clock={clock_domain}:\n  cycle {n0}: {signal}=0  m_axi_awready=1  fifo_full_r=0  stall=0\n  cycle {n1}: {signal}=1  m_axi_awready=1  fifo_full_r=0  stall=0\n  cycle {n2}: {signal}=1  m_axi_awready=0  fifo_full_r=1  stall=1  <-- backpressure stall\n  cycle {n3}: {signal}=1  m_axi_awready=0  fifo_full_r=1  stall=1",
+    "run_synthesis": "synthesis top={module} clock={clock_domain} corner={corner} completed at {t0}:\n  std_cells={n0}00  flip_flops={n1}0  combinational_levels={count0}  area_um2={n2}40\n  latch_cells=0  unmapped_cells=0  warnings={count1}  runtime_ms={dur0}",
+    "read_timing_report": "STA timing report module={module} clock={clock_domain} corner={corner}:\n  WNS=-0.{n0}ns  TNS=-{n1}.{n2}ns  failing_endpoints={count0}  setup_slack_target=0.00ns\n  Critical Path #1: launch={signal}_reg/Q -> u_arb/u_mux_lvl4/Y -> capture=pipe_out_reg/D\n    data_arrival=0.{n3}ns  data_required=0.{n4}ns  logic_depth={count1}  slack=-0.{n0}ns",
+    "run_formal_check": "formal_check module={module} file={rtl_path} depth={count0}:\n  equivalence=PASS  assertions_proven={count1}  counterexamples=0  elapsed_ms={dur0}",
+    "default": "eda result module={module} signal={signal} corner={corner} status=ok value={n0} at={t0}"
+  },
+  "objective_template": "{verb} {symptom} in module {module} ({rtl_path}, domain {clock_domain}): inspect RTL and waveforms, verify with Verilator lint and {testbench}, and confirm clean synthesis and timing closure at corner {corner}.",
+  "followup_templates": [
+    "Does inserting a skid buffer on {signal} in {rtl_path} close setup timing at corner {corner} without breaking {testbench}?",
+    "Can you re-run Verilator lint and formal equivalence on {module} after the pipeline retiming edit?",
+    "How much cell area and flip-flop overhead did the {clock_domain} fix add in synthesis?",
+    "Are there any remaining failing endpoints on {module} in the {corner} STA timing report?"
+  ],
+  "followup_connectives": ["Following up on the synthesis run, ", "Next, ", "Before tapeout sign-off, ", "One more check — "],
+  "intro_doc_templates": [
+    "----- NIGHTLY EDA REGRESSION FAILURE #{n0} ({module}) -----\nRTL: {rtl_path}   Clock: {clock_domain}   Corner: {corner}   Time: {t0}\nSymptom: {symptom}\n\nSTA Summary ({corner}):\n  WNS = -0.{n1}ns   TNS = -{n2}.{n3}ns   failing_endpoints = {count0}\n  Suspect signal: {signal} (logic_depth={count1})\nSimulation ({testbench}):\n  assertion mismatch at cycle {n4}00; waveform saved to build/waves/{testbench}.fst\n\nPlease diagnose the RTL root cause, implement a clean synthesizable fix, and verify with Verilator lint, simulation, synthesis, and STA.\n------------------------------------------------------------\n",
+    "CHIP VERIFICATION TICKET RTL-{n0} — {module}\nReported: {t0}   Domain: {clock_domain}   PVT Corner: {corner}\nIssue: {symptom} detected in {rtl_path} around signal {signal}.\nFailing regression: {testbench} ({count0} failed assertions, {count1} lint warnings).\nTarget: zero Verilator warnings, 100% pass on {testbench}, and positive setup slack at {corner}.\n"
+  ],
+  "filler_templates": [
+    "logic [63:0] {signal}_stage_{n0}; // {module} pipeline register in {clock_domain}",
+    "always_ff @(posedge {clock_domain} or negedge rst_n) if (!rst_n) {signal} <= 1'b0; else {signal} <= next_d;",
+    "assign grant_o = {signal} & !fifo_full_r & ready_i; // {rtl_path}:{n0}",
+    "{t0} verilator lint {rtl_path}:{n0}: module={module} signal={signal} warnings={count0}",
+    "{t0} sim {testbench}: cycle={n0}00 {signal}=1 ready=1 credit_avail={count1}",
+    "{t0} sta corner={corner} clock={clock_domain} module={module} slack=-0.{n0}ns depth={count0}",
+    "{t0} synth module={module} cells={n0}00 flops={n1}0 area_um2={n2}00 corner={corner}",
+    "{t0} formal module={module} property=p_handshake_liveness depth={count0} status=PROVEN"
+  ],
+  "payload_templates": [
+    "module {module}_skid_stage #(",
+    "  parameter int DATA_W = 64",
+    ") (",
+    "  input  logic              {clock_domain},",
+    "  input  logic              rst_n,",
+    "  input  logic              in_valid,",
+    "  output logic              in_ready,",
+    "  input  logic [DATA_W-1:0] in_data,",
+    "  output logic              out_valid,",
+    "  input  logic              out_ready,",
+    "  output logic [DATA_W-1:0] out_data",
+    ");",
+    "  logic              {signal};",
+    "  logic [DATA_W-1:0] data_q;",
+    "  logic              skid_valid_q;",
+    "  logic [DATA_W-1:0] skid_data_q;",
+    "  assign in_ready  = !skid_valid_q;",
+    "  assign out_valid = {signal};",
+    "  assign out_data  = data_q;",
+    "  always_ff @(posedge {clock_domain} or negedge rst_n) begin",
+    "    if (!rst_n) begin",
+    "      {signal}     <= 1'b0;",
+    "      skid_valid_q <= 1'b0;",
+    "      data_q       <= '0;",
+    "      skid_data_q  <= '0;",
+    "    end else if (out_ready || !{signal}) begin",
+    "      {signal}     <= skid_valid_q ? 1'b1 : in_valid;",
+    "      data_q       <= skid_valid_q ? skid_data_q : in_data;",
+    "      skid_valid_q <= 1'b0;",
+    "    end else if (in_valid && !skid_valid_q) begin",
+    "      skid_valid_q <= 1'b1;",
+    "      skid_data_q  <= in_data;",
+    "    end",
+    "  end",
+    "endmodule"
+  ],
+  "compaction_summary_template": "{verb} {symptom} in {module} ({rtl_path}, signal {signal}, domain {clock_domain}). So far: ran {tool_a}, {tool_b}, and {tool_c}; analyzed waveform transitions and STA critical path at corner {corner}. Continuing RTL refinement to pass {testbench} and close timing."
+}
