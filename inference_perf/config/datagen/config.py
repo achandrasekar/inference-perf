@@ -19,6 +19,7 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 from inference_perf.config.common import Distribution, StrictBaseModel, check_whole_number
 from inference_perf.config.datagen.multimodal import SyntheticMultimodalDatagenConfig
 from inference_perf.config.datagen.replay import (
+    AgentTrajectoryReplayConfig,
     ConversationReplayConfig,
     OTelTraceReplayConfig,
     SyntheticAgenticConfig,
@@ -44,6 +45,7 @@ class DataGenType(Enum):
     ConversationReplay = "conversation_replay"
     VisionArena = "visionarena"
     SyntheticAgentic = "synthetic_agentic"
+    AgentTrajectoryReplay = "agent_trajectory_replay"
 
 
 # Configuration for shared prefix datagen which allows users to specify shared prefixes.
@@ -202,6 +204,11 @@ class DataConfig(StrictBaseModel):
 
     synthetic_agentic: Optional[SyntheticAgenticConfig] = Field(
         default=None, description="Synthetic agentic sessions settings. Only used by the 'synthetic_agentic' type."
+    )
+
+    agent_trajectory_replay: Optional[AgentTrajectoryReplayConfig] = Field(
+        default=None,
+        description="Universal agent trajectory replay settings (ATIF, OpenAI messages, multimodal GUI). Only used by the 'agent_trajectory_replay' type.",
     )
 
     use_chat_template: bool = Field(

@@ -37,7 +37,7 @@ These command line flags are automatically generated from the CLI parser. The gl
 | `--api.clean_tool_schemas` | boolean | Rewrite tool parameter schemas into the subset strict servers accept (e.g. vLLM with xgrammar): drop keys such as 'default' and 'title', collapse anyOf/oneOf, coerce object-valued additionalProperties to false. Changes the prompt; use only when the server rejects the recorded schemas. |
 | `--api.return_token_ids` | boolean | Ask the server for the token ids of each streamed chunk (vLLM 'return_token_ids') and build the token timeline from them instead of re-tokenizing the text. Makes the client/server token count check exact, tool turns included. Streaming chat and completion only. A server that does not know the field may reject the request. |
 | `--api.session_token_header_key` | str | Response header carrying a server-assigned session token, replayed as a request header on later requests of the same session to keep router session affinity. |
-| `--data.type` | Enum (mock, shareGPT, synthetic, random, shared_prefix, cnn_dailymail, infinity_instruct, billsum_conversations, otel_trace_replay, weka_trace_replay, tracelab_trace_replay, conversation_replay, visionarena, synthetic_agentic) | Dataset or generator used to produce prompts. |
+| `--data.type` | Enum (mock, shareGPT, synthetic, random, shared_prefix, cnn_dailymail, infinity_instruct, billsum_conversations, otel_trace_replay, weka_trace_replay, tracelab_trace_replay, conversation_replay, visionarena, synthetic_agentic, agent_trajectory_replay) | Dataset or generator used to produce prompts. |
 | `--data.path` | str | Path to a local dataset: a .json file or a directory of .json files. Only used by the 'shareGPT', 'cnn_dailymail', 'billsum_conversations' and 'infinity_instruct' types. Required for 'billsum_conversations' and 'infinity_instruct'. |
 | `--data.load_timeout` | float | Deadline in seconds for Hub dataset initialization, including startup row reads. Does not bound later streaming iteration. Null disables the deadline. |
 | `--data.corpus_file_path` | str | Path to a text file to use as the prompt tokenization corpus instead of the default hardcoded sonnet |
@@ -498,6 +498,43 @@ Security: Filter expressions use eval() and should only contain trusted input. |
 | `--data.synthetic_agentic.context_compaction.target_tokens.type` | Enum (normal, skew_normal, lognormal, uniform, poisson, fixed) | Shape of the distribution to sample values from. |
 | `--data.synthetic_agentic.context_compaction.target_tokens.variance` | float | Variance of the distribution. Exclusive with 'std_dev'. |
 | `--data.synthetic_agentic.context_compaction.target_tokens.skew` | float | Skewness of the distribution. Only used when type is 'skew_normal'. |
+| `--data.agent_trajectory_replay.use_static_model` | boolean | Use a single static model for all requests |
+| `--data.agent_trajectory_replay.static_model_name` | str | Static model name (required if use_static_model=True) |
+| `--data.agent_trajectory_replay.model_mapping` | JSON | Map recorded model names to target models |
+| `--data.agent_trajectory_replay.default_max_tokens` | int | Default max_tokens if not specified in trace |
+| `--data.agent_trajectory_replay.override_tool_call_max_tokens` | boolean | Add tiered headroom to recorded tool-call max_tokens |
+| `--data.agent_trajectory_replay.tool_choice_mode` | Enum (force_recorded, as_recorded) | Whether to inject a tool_choice policy on recorded tool-call turns. 'force_recorded' (default) forces the recorded function, or 'required' when the recorded turn made several calls or named a tool absent from this turn's list. 'as_recorded' injects nothing, leaving the choice to the model, at the cost of turns where it answers in prose and the recorded tool results no longer match. |
+| `--data.agent_trajectory_replay.inject_random_session_id` | boolean | Inject random string into unique segments to invalidate KV-cache between sessions |
+| `--data.agent_trajectory_replay.duplicate_sessions_target` | int | Target number of sessions to reach by duplicating existing sessions. If None, no duplication occurs. |
+| `--data.agent_trajectory_replay.max_wait_ms` | int | Maximum inter-event wait time in milliseconds. Caps the delay between predecessor completion and event dispatch to avoid reproducing unusually long tool/agent execution times from the original trace. |
+| `--data.agent_trajectory_replay.predecessor_wait_timeout_sec` | float | Seconds to wait for predecessor events to complete before failing. 0 waits indefinitely; use with care because a genuinely stuck predecessor will then never time out and successors will wait forever. |
+| `--data.agent_trajectory_replay.include_errors` | boolean | Include spans with error status |
+| `--data.agent_trajectory_replay.skip_invalid_files` | boolean | Skip invalid trace files instead of failing |
+| `--data.agent_trajectory_replay.bad_tool_call_handling` | Enum (none, use_recorded) | How to handle tool_calls whose function.arguments is not valid JSON. none (default): no mitigation, bytes propagate and vLLM may return HTTP 400 on the next turn. use_recorded: discard the live response and substitute the recorded assistant message at the affected slot; the recorded tool_call_id flows into the recorded role:tool successor unchanged. |
+| `--data.agent_trajectory_replay.trace_directory` | str | Directory containing agent trajectory files (.json, .jsonl, .json.gz, .jsonl.gz). |
+| `--data.agent_trajectory_replay.trace_files` | JSON | List of paths to specific agent trajectory files (.json, .jsonl, .json.gz, .jsonl.gz). |
+| `--data.agent_trajectory_replay.hf_dataset_path` | JSON | HuggingFace dataset path. Can be:
+  - String: 'username/dataset-name'
+  - Dict: {'path': 'username/dataset-name', 'split': 'train', 'streaming': True}
+Any extra keys in the dict are passed as kwargs to datasets.load_dataset(). |
+| `--data.agent_trajectory_replay.format` | Enum (auto, atif, openai_messages, multimodal_gui) | Trajectory schema: 'auto' (default), 'atif', 'openai_messages', or 'multimodal_gui'. |
+| `--data.agent_trajectory_replay.messages_field` | str | Optional override for the JSON key holding the step/message list (auto-detected when omitted). |
+| `--data.agent_trajectory_replay.num_dataset_entries` | int | Maximum number of trajectory sessions to load (after filtering). |
+| `--data.agent_trajectory_replay.filter` | str | Lambda expression to filter trajectory sessions. Receives derived metadata: session_id, format, num_turns, total_tokens, max_tokens, has_images, has_tool_calls, has_subagents, plus top-level scalar fields (e.g. task_id, benchmark, domain). Uses eval(), so treat as trusted input. |
+| `--data.agent_trajectory_replay.disable_output_substitution` | boolean | When True, replay recorded assistant outputs verbatim instead of substituting live predecessor output, enabling deterministic KV-cache and prefix-routing parity benchmarks. |
+| `--data.agent_trajectory_replay.truncated_output_handling` | Enum (none, use_recorded, fail) | How to handle a length-stopped predecessor turn lacking the recorded shape: none, use_recorded, or fail. |
+| `--data.agent_trajectory_replay.min_output_tokens` | int | Optional lower bound applied to each turn's target max_tokens. |
+| `--data.agent_trajectory_replay.max_output_tokens` | int | Optional upper bound applied to each turn's target max_tokens. |
+| `--data.agent_trajectory_replay.default_step_wait_ms` | int | Fallback inter-step tool/environment wait in milliseconds when a trajectory carries no timestamps or step latencies. |
+| `--data.agent_trajectory_replay.ignore_trace_delays` | boolean | Ignore recorded step timestamps/latencies and dispatch turns back-to-back (wait_ms=0). |
+| `--data.agent_trajectory_replay.image_retention_window` | int | Sliding window of most recent images retained on the wire at replay time for multimodal trajectories (delegated to runtime GraphCall.max_retained_images so live substituted assistant outputs remain intact). Older image parts are replaced with a text placeholder. Omit to retain all recorded images. |
+| `--data.agent_trajectory_replay.tool_image_attachment` | Enum (user_followup, tool) | How image parts inside ATIF observation/tool results are attached: 'user_followup' (default) keeps text in role='tool' and emits images in an immediately following role='user' message so strict OpenAI/vLLM/SGLang templates never reject them; 'tool' keeps images directly inside role='tool'. |
+| `--data.agent_trajectory_replay.synthesize_missing_images` | boolean | When a trajectory references a local screenshot path that is absent or carries only image dimensions, synthesize a deterministic PNG placeholder of matching resolution via mediagen. |
+| `--data.agent_trajectory_replay.default_synthetic_image_width` | int | Default width (pixels) when synthesize_missing_images=True and step metadata omits width. |
+| `--data.agent_trajectory_replay.default_synthetic_image_height` | int | Default height (pixels) when synthesize_missing_images=True and step metadata omits height. |
+| `--data.agent_trajectory_replay.attempts_per_session` | int | Fan out each loaded trajectory into K parallel attempt branches sharing the identical root prompt prefix (Best-of-N / pass@k / RL rollout replay), each tagged with ::attempt:<idx>. Default 1. |
+| `--data.agent_trajectory_replay.max_turns_per_session` | int | Optional cap on assistant turns replayed per trajectory. |
+| `--data.agent_trajectory_replay.seed` | int | Deterministic RNG seed for synthetic fallback images. |
 | `--data.use_chat_template` | boolean | Wrap each generated prompt in the tokenizer's chat template as a single user turn before sending it on the completions path, reproducing the request shape of harnesses that benchmark with chat templating enabled. The input length distribution targets the fully templated prompt, so the server-side prefill token count still matches the configured length. Only supported by the 'random' type; setting it with any other type is a config error. |
 | `--load.type` | Enum (constant, poisson, trace_replay, concurrent, trace_session_replay, batch) | Load pattern used to schedule requests. |
 | `--load.interval` | float | Seconds to wait between stages. |

@@ -14,12 +14,14 @@
 """Generators that replay recorded traffic: conversation logs, OTel traces,
 and Weka traces, all funneled through the shared replay-graph session model."""
 
+from .agent_trajectory_replay_datagen import AgentTrajectoryReplayDataGenerator
 from .conversation_replay_datagen import ConversationReplayDataGenerator
 from .otel_trace_replay_datagen import OTelTraceReplayDataGenerator
 from .tracelab_trace_replay_datagen import TraceLabTraceReplayDataGenerator
 from .weka_trace_replay_datagen import WekaTraceReplayDataGenerator
 
 __all__ = [
+    "AgentTrajectoryReplayDataGenerator",
     "ConversationReplayDataGenerator",
     "OTelTraceReplayDataGenerator",
     "TraceLabTraceReplayDataGenerator",

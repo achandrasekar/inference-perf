@@ -42,6 +42,7 @@ from inference_perf.config import (
     read_config,
 )
 from inference_perf.datagen import (
+    AgentTrajectoryReplayDataGenerator,
     MockDataGenerator,
     HFShareGPTDataGenerator,
     SyntheticDataGenerator,
@@ -428,6 +429,7 @@ def main_cli() -> None:
             DataGenType.WekaTraceReplay,
             DataGenType.TraceLabTraceReplay,
             DataGenType.SyntheticAgentic,
+            DataGenType.AgentTrajectoryReplay,
         )
         and config.load.num_workers > 0
     ):
@@ -448,6 +450,7 @@ def main_cli() -> None:
                 DataGenType.WekaTraceReplay,
                 DataGenType.TraceLabTraceReplay,
                 DataGenType.SyntheticAgentic,
+                DataGenType.AgentTrajectoryReplay,
                 DataGenType.ConversationReplay,
             }
         ):
@@ -534,6 +537,10 @@ def main_cli() -> None:
             datagen = SyntheticAgenticDataGenerator(
                 config.api, config.data, tokenizer, mp_manager, config.load.base_seed, num_workers=config.load.num_workers
             )
+        elif config.data.type == DataGenType.AgentTrajectoryReplay:
+            datagen = AgentTrajectoryReplayDataGenerator(
+                config.api, config.data, tokenizer, mp_manager, config.load.base_seed, num_workers=config.load.num_workers
+            )
         else:
             datagen = MockDataGenerator(config.api, config.data, tokenizer)
     else:
@@ -546,6 +553,7 @@ def main_cli() -> None:
         DataGenType.WekaTraceReplay,
         DataGenType.TraceLabTraceReplay,
         DataGenType.SyntheticAgentic,
+        DataGenType.AgentTrajectoryReplay,
     ):
         session_metrics_collector = SessionMetricsCollector()
 

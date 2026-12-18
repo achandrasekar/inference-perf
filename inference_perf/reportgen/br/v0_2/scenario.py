@@ -72,6 +72,7 @@ _SOURCES = {
     DataGenType.TraceLabTraceReplay: LoadSource.SAMPLED,
     DataGenType.VisionArena: LoadSource.SAMPLED,
     DataGenType.SyntheticAgentic: LoadSource.SAMPLED,
+    DataGenType.AgentTrajectoryReplay: LoadSource.SAMPLED,
 }
 
 # The API types whose requests carry ignore_eos (at the top level or in sampling_params). The others generate no

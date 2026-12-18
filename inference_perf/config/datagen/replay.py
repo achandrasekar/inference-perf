@@ -564,6 +564,221 @@ class TraceLabTraceReplayConfig(SessionReplayConfig):
         return self
 
 
+class AgentTrajectoryFormat(str, Enum):
+    """Supported input formats for the agent_trajectory_replay data generator.
+
+    auto
+        Auto-detect per record between Harbor ATIF, OpenAI/ShareGPT messages,
+        and multimodal GUI step-trajectories.
+    atif
+        Harbor Agent Trajectory Interchange Format (ATIF v1.x: ``steps[]``,
+        ``source: "agent"``, ``tool_calls``, inline ``observation.results`` with
+        ``subagent_trajectory_ref``, multimodal content parts, plus legacy
+        separate ``observation_results`` and inline ``subagent_trajectories``).
+    openai_messages
+        OpenAI Chat / mini-swe-agent / SWE-smith / tau-bench / Cybench /
+        SEC-bench / MLE-bench message lists or ShareGPT ``conversations``.
+    multimodal_gui
+        Step-based vision/GUI trajectories (OSWorld, AndroidWorld,
+        VisualWebArena, MKA) with per-step screenshots, accessibility/DOM
+        trees, thoughts, actions, and step latencies.
+    """
+
+    AUTO = "auto"
+    ATIF = "atif"
+    OPENAI_MESSAGES = "openai_messages"
+    MULTIMODAL_GUI = "multimodal_gui"
+
+
+class ToolImageAttachment(str, Enum):
+    """How image parts inside ATIF tool/observation results are attached to chat messages.
+
+    user_followup
+        Keep text content inside the ``role: "tool"`` message and emit any
+        image parts in an immediately following ``role: "user"`` message.
+        Compatible with strict OpenAI, vLLM, and SGLang chat templates.
+    tool
+        Keep image parts inline inside the ``role: "tool"`` message content list.
+    """
+
+    USER_FOLLOWUP = "user_followup"
+    TOOL = "tool"
+
+
+class AgentTrajectoryReplayConfig(SessionReplayConfig):
+    """Configuration for universal agent trajectory replay data generator."""
+
+    trace_directory: Optional[str] = Field(
+        None,
+        description="Directory containing agent trajectory files (.json, .jsonl, .json.gz, .jsonl.gz).",
+    )
+    trace_files: Optional[List[str]] = Field(
+        None,
+        description="List of paths to specific agent trajectory files (.json, .jsonl, .json.gz, .jsonl.gz).",
+    )
+    hf_dataset_path: Optional[Union[str, Dict[str, object]]] = Field(
+        None,
+        description=(
+            "HuggingFace dataset path. Can be:\n"
+            "  - String: 'username/dataset-name'\n"
+            "  - Dict: {'path': 'username/dataset-name', 'split': 'train', 'streaming': True}\n"
+            "Any extra keys in the dict are passed as kwargs to datasets.load_dataset()."
+        ),
+    )
+    format: AgentTrajectoryFormat = Field(
+        AgentTrajectoryFormat.AUTO,
+        description="Trajectory schema: 'auto' (default), 'atif', 'openai_messages', or 'multimodal_gui'.",
+    )
+    messages_field: Optional[str] = Field(
+        None,
+        description="Optional override for the JSON key holding the step/message list (auto-detected when omitted).",
+    )
+    num_dataset_entries: int = Field(
+        100,
+        gt=0,
+        description="Maximum number of trajectory sessions to load (after filtering).",
+    )
+    filter: Optional[str] = Field(
+        None,
+        description=(
+            "Lambda expression to filter trajectory sessions. Receives derived metadata: session_id, format, "
+            "num_turns, total_tokens, max_tokens, has_images, has_tool_calls, has_subagents, plus top-level "
+            "scalar fields (e.g. task_id, benchmark, domain). Uses eval(), so treat as trusted input."
+        ),
+    )
+    disable_output_substitution: bool = Field(
+        False,
+        description=(
+            "When True, replay recorded assistant outputs verbatim instead of substituting live predecessor "
+            "output, enabling deterministic KV-cache and prefix-routing parity benchmarks."
+        ),
+    )
+    truncated_output_handling: TruncatedOutputHandling = Field(
+        TruncatedOutputHandling.NONE,
+        description="How to handle a length-stopped predecessor turn lacking the recorded shape: none, use_recorded, or fail.",
+    )
+    min_output_tokens: Optional[int] = Field(
+        None,
+        gt=0,
+        description="Optional lower bound applied to each turn's target max_tokens.",
+    )
+    max_output_tokens: Optional[int] = Field(
+        None,
+        gt=0,
+        description="Optional upper bound applied to each turn's target max_tokens.",
+    )
+    default_step_wait_ms: int = Field(
+        0,
+        ge=0,
+        description="Fallback inter-step tool/environment wait in milliseconds when a trajectory carries no timestamps or step latencies.",
+    )
+    ignore_trace_delays: bool = Field(
+        False,
+        description="Ignore recorded step timestamps/latencies and dispatch turns back-to-back (wait_ms=0).",
+    )
+    image_retention_window: Optional[int] = Field(
+        None,
+        ge=1,
+        description=(
+            "Sliding window of most recent images retained on the wire at replay time for multimodal trajectories "
+            "(delegated to runtime GraphCall.max_retained_images so live substituted assistant outputs remain intact). "
+            "Older image parts are replaced with a text placeholder. Omit to retain all recorded images."
+        ),
+    )
+    tool_image_attachment: ToolImageAttachment = Field(
+        ToolImageAttachment.USER_FOLLOWUP,
+        description=(
+            "How image parts inside ATIF observation/tool results are attached: 'user_followup' (default) keeps text "
+            "in role='tool' and emits images in an immediately following role='user' message so strict OpenAI/vLLM/"
+            "SGLang templates never reject them; 'tool' keeps images directly inside role='tool'."
+        ),
+    )
+    synthesize_missing_images: bool = Field(
+        False,
+        description=(
+            "When a trajectory references a local screenshot path that is absent or carries only image dimensions, "
+            "synthesize a deterministic PNG placeholder of matching resolution via mediagen."
+        ),
+    )
+    default_synthetic_image_width: int = Field(
+        1280,
+        gt=0,
+        description="Default width (pixels) when synthesize_missing_images=True and step metadata omits width.",
+    )
+    default_synthetic_image_height: int = Field(
+        720,
+        gt=0,
+        description="Default height (pixels) when synthesize_missing_images=True and step metadata omits height.",
+    )
+    attempts_per_session: int = Field(
+        1,
+        ge=1,
+        description=(
+            "Fan out each loaded trajectory into K parallel attempt branches sharing the identical root prompt "
+            "prefix (Best-of-N / pass@k / RL rollout replay), each tagged with ::attempt:<idx>. Default 1."
+        ),
+    )
+    max_turns_per_session: Optional[int] = Field(
+        None,
+        gt=0,
+        description="Optional cap on assistant turns replayed per trajectory.",
+    )
+    seed: int = Field(
+        42,
+        description="Deterministic RNG seed for synthetic fallback images.",
+    )
+
+    @model_validator(mode="after")
+    def validate_trace_sources(self) -> "AgentTrajectoryReplayConfig":
+        sources_provided = sum(
+            [
+                self.trace_directory is not None,
+                self.trace_files is not None,
+                self.hf_dataset_path is not None,
+            ]
+        )
+        if sources_provided == 0:
+            raise ValueError("Either trace_directory, trace_files, or hf_dataset_path must be provided")
+        if sources_provided > 1:
+            raise ValueError(
+                "Cannot specify multiple trace sources; choose one of: trace_directory, trace_files, or hf_dataset_path"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_output_token_bounds(self) -> "AgentTrajectoryReplayConfig":
+        if (
+            self.min_output_tokens is not None
+            and self.max_output_tokens is not None
+            and self.min_output_tokens > self.max_output_tokens
+        ):
+            raise ValueError(
+                f"min_output_tokens ({self.min_output_tokens}) cannot exceed max_output_tokens ({self.max_output_tokens})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_output_substitution(self) -> "AgentTrajectoryReplayConfig":
+        if self.disable_output_substitution:
+            conflicting = []
+            if self.inject_random_session_id:
+                conflicting.append("inject_random_session_id")
+            if self.duplicate_sessions_target is not None:
+                conflicting.append("duplicate_sessions_target")
+            if conflicting:
+                raise ValueError(
+                    "disable_output_substitution=True cannot be combined with "
+                    f"{' or '.join(conflicting)}: those options trigger random session-ID injection."
+                )
+            if self.attempts_per_session > 1:
+                raise ValueError(
+                    "disable_output_substitution=True cannot be combined with attempts_per_session > 1: "
+                    "without live output substitution, all K attempt branches replay byte-identical non-root "
+                    "turns and artificially yield 100% prefix-cache hits after turn 0 instead of diverging."
+                )
+        return self
+
+
 class ContextCompactionConfig(BaseModel):
     """Context compaction policy: model long-horizon agents that COMPACT
     instead of growing the transcript forever.

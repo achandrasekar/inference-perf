@@ -20,6 +20,7 @@ from .dataset import (
     VisionArenaDataGenerator,
 )
 from .replay import (
+    AgentTrajectoryReplayDataGenerator,
     ConversationReplayDataGenerator,
     OTelTraceReplayDataGenerator,
     TraceLabTraceReplayDataGenerator,
@@ -35,6 +36,7 @@ from .synthetic import (
 from .synthetic_agentic import SyntheticAgenticDataGenerator
 
 __all__ = [
+    "AgentTrajectoryReplayDataGenerator",
     "BaseGenerator",
     "DataGenerator",
     "SessionGenerator",
