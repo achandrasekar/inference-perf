@@ -1,0 +1,97 @@
+{
+  "input_sequence_length": {
+    "min": 2673,
+    "max": 66263,
+    "mean": 29446,
+    "standard_deviation": 14381,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 74,
+    "max": 1095,
+    "mean": 99,
+    "standard_deviation": 77,
+    "distribution_type": "log_normal"
+  },
+  "number_of_turns": {
+    "min": 10,
+    "max": 51,
+    "mean": 36,
+    "standard_deviation": 12.3,
+    "distribution_type": "uniform"
+  },
+  "time_between_turns": {
+    "min": 0.4,
+    "max": 11.73,
+    "mean": 1.91,
+    "standard_deviation": 1.8,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 1250,
+    "max": 1250,
+    "mean": 1250,
+    "standard_deviation": 0,
+    "distribution_type": "fixed"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 121,
+    "max": 5350,
+    "mean": 1185,
+    "standard_deviation": 841,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "multimodal": {
+    "modalities": ["text", "image"],
+    "images_per_step": {
+      "min": 1,
+      "max": 1,
+      "mean": 1.0
+    },
+    "retained_image_window": 4,
+    "visual_tokens_per_request": {
+      "min": 428,
+      "max": 13228,
+      "mean": 6667,
+      "standard_deviation": 4723
+    },
+    "pin_resolution_per_session": true,
+    "resolutions": [
+      "1920x1080",
+      "1440x900",
+      "412x915",
+      "393x852",
+      "1080x2400"
+    ],
+    "suite_resolutions": [
+      "1920x1080",
+      "1440x900",
+      "1280x720",
+      "412x915",
+      "1080x2400",
+      "393x852",
+      "1179x2556"
+    ],
+    "orientations": ["landscape_desktop", "portrait_mobile"],
+    "representations": ["jpeg", "png"]
+  },
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "Session affinity",
+      "Vision encoder batching",
+      "Chunked prefill",
+      "KV cache offloading",
+      "P/D disaggregation"
+    ],
+    "prefill_decode_ratio": 297.6,
+    "simulation_basis": "16-session offline ReplayGraph simulation of inference-perf.yaml (text + tool catalog + 28x28 ViT-patch retained visual tokens with max_retained_images=4)",
+    "slos": {
+      "ttft_p95_ms": 3000,
+      "ttft_p95_ms_justification": "Interactive desktop and mobile GUI control loops combine up to 4 retained portrait/landscape screenshots with accessibility XML/UIA/AppKit trees (realized mean ~29.4k tokens, peak ~66.3k tokens on Qwen/Qwen2.5-VL-72B-Instruct); 3000 ms at P95 protects multi-step responsiveness across heterogeneous resolutions while staying below the 6000 ms MLPerf large-model server ceiling.",
+      "itl_p99_ms": 100,
+      "itl_p99_ms_justification": "Matches the MLPerf server tier target (80-200 ms per token) for structured ADB/WinUI/AppleScript/Swift tool calls (realized mean ~99 tokens, P90 ~130 tokens) so short mobile/desktop action decodes are not stalled by concurrent high-resolution vision prefills."
+    }
+  }
+}

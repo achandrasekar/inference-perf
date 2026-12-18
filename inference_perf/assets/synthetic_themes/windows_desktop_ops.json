@@ -1,0 +1,186 @@
+{
+  "name": "windows_desktop_ops",
+  "system_prompt": "You are an autonomous Windows desktop administration and fleet-migration agent. Operate across PowerShell, the Windows Registry, Service Control Manager, winget/MSI packaging, and the WinUI accessibility tree alongside desktop screenshots. Prefer read-only inspection (registry queries, service status, WinUI tree dumps) before modifying services, packages, or UI controls, and verify every change visibly before finishing.",
+  "verbs": ["Migrate", "Configure", "Audit", "Remediate", "Verify", "Provision"],
+  "entities": {
+    "host": ["WIN11-FIN-042", "WIN11-ENG-118", "WIN11-OPS-009", "WIN11-QA-204", "WIN11-DEV-077"],
+    "service": ["Spooler", "W32Time", "WinRM", "OpenSSHd", "EventLog", "DiagTrack"],
+    "package": [
+      "Git.Git",
+      "Microsoft.VisualStudioCode",
+      "Python.Python.3.12",
+      "OpenJS.NodeJS.LTS",
+      "7zip.7zip",
+      "WireGuard.WireGuard"
+    ],
+    "reg_key": [
+      "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WinRM\\Service",
+      "HKLM\\SYSTEM\\CurrentControlSet\\Services\\W32Time\\Parameters",
+      "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "HKLM\\SOFTWARE\\Policies\\Microsoft\\WindowsFirewall\\DomainProfile",
+      "HKLM\\SOFTWARE\\OpenSSH"
+    ],
+    "window": [
+      "Windows Settings — System",
+      "Services (Local)",
+      "Windows Terminal — PowerShell 7",
+      "Task Scheduler",
+      "Control Panel — Programs and Features"
+    ],
+    "control": [
+      "AutomationId:StartServiceBtn",
+      "AutomationId:ApplyPolicyButton",
+      "AutomationId:SearchBoxInput",
+      "AutomationId:ProxyToggleSwitch",
+      "AutomationId:ConfirmInstallBtn"
+    ],
+    "task": [
+      "migrate the legacy MSI toolchain to pinned winget manifests and verify service startup",
+      "reconcile WinRM listener registry policies and confirm firewall profile compliance",
+      "configure NTP synchronization parameters and validate W32Time service recovery",
+      "audit OpenSSH daemon permissions and apply the hardened desktop baseline",
+      "update workstation proxy settings via WinUI Settings and verify connectivity"
+    ]
+  },
+  "tool_names": [
+    "run_powershell",
+    "query_registry",
+    "inspect_winui_tree",
+    "control_service",
+    "manage_winget_msi",
+    "gui_click",
+    "gui_type_text",
+    "capture_screen"
+  ],
+  "tool_descriptions": {
+    "run_powershell": "Execute a PowerShell 7 command or short script block on the Windows host and return stdout, stderr, and exit code. Use this for read-only system queries (Get-ItemProperty, Get-Service, Get-NetFirewallRule) or scripted fleet-migration tasks that are faster and more deterministic than clicking through system dialogs.",
+    "query_registry": "Read keys and typed values (REG_SZ, REG_DWORD, REG_MULTI_SZ) from a specified HKLM or HKCU Windows Registry path. Use this to audit Group Policy overrides, service startup parameters, and application migration state before modifying any registry entry.",
+    "inspect_winui_tree": "Dump the Microsoft UI Automation (UIA / WinUI) accessibility tree for a named Windows desktop window, returning AutomationIds, ControlTypes, bounding rectangles, and enabled/toggle states. Use this alongside screenshots to ground exact WinUI controls before clicking or typing.",
+    "control_service": "Inspect status, startup type, dependencies, or perform a controlled start/stop/restart action on a Windows service via Service Control Manager. Prefer status inspection first and only restart a service after confirming its configuration or registry parameters are valid.",
+    "manage_winget_msi": "Query installed packages, upgrade or install a pinned package via winget, or verify an MSI product code and silent installer exit status. Use this for reproducible Windows software fleet migrations.",
+    "gui_click": "Click a Windows desktop UI element at screen coordinates (x, y), optionally tagged with its WinUI AutomationId and mouse button. Use this when configuring GUI-only settings dialogs, UAC prompts, or desktop apps lacking CLI flags.",
+    "gui_type_text": "Type literal text into the currently focused WinUI text box or Windows Terminal control, optionally pressing Enter to confirm. Call gui_click or inspect_winui_tree first to ensure the intended input box has keyboard focus.",
+    "capture_screen": "Capture a screenshot of the active Windows desktop or target application window along with resolution and DPI scaling metadata. Use this to visually verify dialog transitions, settings toggles, and completion banners."
+  },
+  "tool_parameters": {
+    "run_powershell": {
+      "type": "object",
+      "properties": {
+        "host": {"type": "string", "description": "Target Windows workstation hostname."},
+        "code": {
+          "type": "string",
+          "description": "PowerShell 7 script or cmdlet pipeline to execute.",
+          "x-payload-tokens": 55
+        }
+      },
+      "required": ["host", "code"]
+    },
+    "query_registry": {
+      "type": "object",
+      "properties": {
+        "reg_key": {"type": "string", "description": "Full HKLM or HKCU registry key path."},
+        "recurse": {"type": "boolean", "description": "Whether to recursively list subkeys."}
+      },
+      "required": ["reg_key"]
+    },
+    "inspect_winui_tree": {
+      "type": "object",
+      "properties": {
+        "window": {"type": "string", "description": "Target desktop window title."},
+        "max_depth": {"type": "integer", "description": "Maximum UIA tree depth to traverse."}
+      },
+      "required": ["window"]
+    },
+    "control_service": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Windows service short name (e.g. WinRM, W32Time)."},
+        "action": {
+          "type": "string",
+          "enum": ["status", "start", "stop", "restart"],
+          "description": "Service Control Manager action."
+        }
+      },
+      "required": ["service", "action"]
+    },
+    "manage_winget_msi": {
+      "type": "object",
+      "properties": {
+        "package": {"type": "string", "description": "winget package identifier or MSI product name."},
+        "operation": {
+          "type": "string",
+          "enum": ["list", "install", "upgrade", "verify"],
+          "description": "Package lifecycle operation."
+        }
+      },
+      "required": ["package", "operation"]
+    },
+    "gui_click": {
+      "type": "object",
+      "properties": {
+        "x": {"type": "integer", "description": "Horizontal pixel coordinate."},
+        "y": {"type": "integer", "description": "Vertical pixel coordinate."},
+        "control": {"type": "string", "description": "WinUI AutomationId for logging."}
+      },
+      "required": ["x", "y"]
+    },
+    "gui_type_text": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text string to type into the focused WinUI control.",
+          "x-payload-tokens": 28
+        },
+        "press_enter": {"type": "boolean", "description": "Submit by pressing Enter after typing."}
+      },
+      "required": ["text"]
+    },
+    "capture_screen": {
+      "type": "object",
+      "properties": {
+        "window": {"type": "string", "description": "Active Windows desktop window to capture."}
+      },
+      "required": ["window"]
+    }
+  },
+  "result_templates": {
+    "run_powershell": "PS {host}> exit_code=0 elapsed_ms={ms0} at {t0}\nName       Status   StartType\n----       ------   ---------\n{service}  Running  Automatic\nPackages verified: {count0}",
+    "query_registry": "Registry query {reg_key} ({count0} values, {ms0}ms):\n  AllowAutoConfig   REG_DWORD  0x00000001\n  ServiceTarget     REG_SZ     {service}\n  PolicyVersion     REG_DWORD  0x000000{n0}",
+    "inspect_winui_tree": "WinUI UIA tree window=\"{window}\" ({count0} elements, {ms0}ms):\n  [0] Window name=\"{window}\" bounds=(0,0,1920,1080)\n  [1] Button {control} enabled=true bounds=(620,410,760,446)\n  [2] TextBlock text=\"Service {service}: Running\" visible=true",
+    "control_service": "SCM {host} service={service}: status=Running startup=Automatic pid={n0} elapsed_ms={ms0} at {t0}",
+    "manage_winget_msi": "winget {package} on {host}: status=Installed version=2.{n0}.{n1} msi_exit=0 elapsed_ms={ms0}",
+    "gui_click": "gui_click(x={n0}, y={n1}, {control}) on \"{window}\" -> ok in {ms0}ms at {t0}",
+    "gui_type_text": "gui_type_text({control}) on \"{window}\" -> typed {count0} chars in {ms0}ms at {t0}",
+    "capture_screen": "captured \"{window}\" on {host} (1920x1080, dpi=100%, {n0} KB, {ms0}ms) at {t0}",
+    "default": "windows_ops host={host} service={service} package={package} status=ok elapsed_ms={ms0} at {t0}"
+  },
+  "objective_template": "{verb} Windows host {host} ({window}): {task} covering service {service}, package {package}, and key {reg_key}.",
+  "followup_templates": [
+    "Verify that {service} stays Running on {host} and that {reg_key} persists after policy refresh.",
+    "Check the WinUI state in {window} for {control} and confirm {package} is registered cleanly.",
+    "Capture a final confirmation screenshot of {window} on {host} showing the migrated configuration."
+  ],
+  "followup_connectives": ["Next, ", "Also, ", "Following up, ", "Finally, "],
+  "intro_doc_templates": [
+    "----- WINDOWS FLEET MIGRATION TICKET #{n0} -----\nhost: {host}   os: Windows 11 Enterprise 24H2   opened: {t0}\nservice: {service}   package: {package}\nregistry_path: {reg_key}\nactive_window: {window} ({control})\ntask: {task}.\nrequirements:\n  1. Audit current registry, service, and winget/MSI state first.\n  2. Apply changes cleanly and verify both PowerShell status and WinUI visual state.\n------------------------------------------------\n",
+    "Endpoint Compliance Alert #{n0} on {host} ({t0})\nDrift detected in {reg_key} and package {package}.\nService {service} requires verification inside {window}.\nGoal: {task}, then confirm zero drift via PowerShell and screenshot verification.\n"
+  ],
+  "filler_templates": [
+    "{t0} EventLog host={host} provider=ServiceControlManager service={service} event_id={n0} ms={ms0}",
+    "{t0} UIA window='{window}' control={control} nodes={count0} focus=true sync_ms={ms0}",
+    "{t0} winget host={host} pkg={package} hash_ok=true exit_code=0 ms={ms0}",
+    "{t0} registry host={host} key='{reg_key}' values={count0} acl=SYSTEM:F",
+    "{t0} pwsh host={host} pid={n0} cmdlet=Get-Service status=Running elapsed_ms={ms0}",
+    "{t0} msiexec host={host} product={package} action=Verify rc=0 duration_ms={ms0}",
+    "{t0} dwm_compositor host={host} res=1920x1080 dpi=96 frame={n0} paint_ms={ms0}",
+    "{t0} gpo_audit host={host} section=ComputerConfig compliant={pct0}% checks={count0}"
+  ],
+  "payload_templates": [
+    "Get-Service -Name '{service}' | Select-Object Name, Status, StartType; Get-ItemProperty -Path 'Registry::{reg_key}'",
+    "winget upgrade --id '{package}' --exact --silent --accept-package-agreements --accept-source-agreements",
+    "Set-ItemProperty -Path 'Registry::{reg_key}' -Name 'PolicyVersion' -Value {n0}; Restart-Service -Name '{service}'",
+    "Get-CimInstance Win32_Service -Filter \"Name='{service}'\" | Format-Table Name, State, StartMode, ProcessId"
+  ],
+  "compaction_summary_template": "{verb} Windows host {host} ({service}, {package}, {reg_key}): {task}. So far: ran {tool_a}, {tool_b}, and {tool_c} and verified partial WinUI/PowerShell state. Continuing final verification."
+}

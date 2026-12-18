@@ -1,0 +1,178 @@
+{
+  "name": "android_mobile_gui",
+  "system_prompt": "You are an autonomous Android mobile GUI agent operating on a live Android emulator (AndroidWorld-style tasks). On each step you inspect the portrait screen observation and optional UIAutomator XML accessibility dump, reason concisely, and emit the next precise ADB action (adb_tap, adb_swipe, adb_type_text, dump_uiautomator_xml, launch_app, broadcast_intent, capture_screenshot, or adb_keyevent). Keep action outputs compact and stop as soon as the mobile task is visibly complete.",
+  "verbs": ["Complete", "Execute", "Configure", "Create", "Update", "Verify"],
+  "entities": {
+    "device": ["emulator-5554", "emulator-5556", "emulator-5558", "pixel-api34-01", "pixel-api34-02"],
+    "app_package": [
+      "com.android.contacts",
+      "com.simplemobiletools.calendar.pro",
+      "com.android.chrome",
+      "com.google.android.documentsui",
+      "com.android.deskclock",
+      "com.simplemobiletools.notes.pro"
+    ],
+    "activity": [
+      ".activities.MainActivity",
+      ".activities.EditorActivity",
+      ".BrowserActivity",
+      ".files.FilesActivity",
+      ".DeskClock"
+    ],
+    "resource_id": [
+      "id/fab_add_item",
+      "id/search_src_text",
+      "id/menu_save",
+      "id/recycler_list_view",
+      "id/confirm_button",
+      "id/alarm_switch"
+    ],
+    "intent_action": [
+      "android.intent.action.VIEW",
+      "android.intent.action.INSERT",
+      "android.intent.action.SET_ALARM",
+      "android.intent.action.SENDTO"
+    ],
+    "task": [
+      "create a new contact entry with phone number and save it in Contacts",
+      "add a recurring weekday event at 09:30 in Calendar and confirm it on the schedule",
+      "open the Downloads folder in Files, rename the Q3 report PDF, and move it to Archive",
+      "set a 07:15 weekday alarm labeled Standup in Clock and enable it",
+      "create a checklist note with three items and pin it at the top of Notes",
+      "open the bookmarked status page in Chrome and clear the search filter"
+    ]
+  },
+  "tool_names": [
+    "adb_tap",
+    "adb_swipe",
+    "adb_type_text",
+    "dump_uiautomator_xml",
+    "launch_app",
+    "broadcast_intent",
+    "capture_screenshot",
+    "adb_keyevent"
+  ],
+  "tool_descriptions": {
+    "adb_tap": "Send a single touchscreen tap at portrait pixel coordinates (x, y) on the Android emulator via `adb shell input tap`. Use this after locating a button, list item, FAB, or input box in the latest portrait screenshot or UIAutomator XML tree.",
+    "adb_swipe": "Perform a touch swipe gesture from (x1, y1) to (x2, y2) over duration_ms via `adb shell input swipe`. Use this to scroll vertical RecyclerViews, pull down notification shades, switch calendar months, or swipe-dismiss items.",
+    "adb_type_text": "Enter text into the currently focused Android EditText control via ADB input/IME. Always tap the target EditText first so the soft keyboard and input cursor are attached to the intended field.",
+    "dump_uiautomator_xml": "Dump the current Android UIAutomator XML accessibility hierarchy (`uiautomator dump`), returning visible View nodes with class names, resource-ids, text/content-desc labels, clickable flags, and portrait bounding boxes.",
+    "launch_app": "Launch an Android application package and optional activity on the emulator via `am start`. Use this at the beginning of a task or when switching apps instead of navigating multi-page launcher screens manually.",
+    "broadcast_intent": "Send an Android intent broadcast or deep-link action via `am broadcast` / `am start -a` to inspect or trigger standard Android component intents.",
+    "capture_screenshot": "Capture the current portrait framebuffer screenshot from the Android emulator (`adb exec-out screencap`) and return portrait dimensions and top-resumed activity name.",
+    "adb_keyevent": "Dispatch an Android hardware or soft navigation keyevent (`KEYCODE_BACK`, `KEYCODE_HOME`, `KEYCODE_ENTER`, `KEYCODE_DEL`) to navigate back, return to the launcher, or confirm an IME field."
+  },
+  "tool_parameters": {
+    "adb_tap": {
+      "type": "object",
+      "properties": {
+        "x": {"type": "integer", "description": "Horizontal portrait coordinate in pixels."},
+        "y": {"type": "integer", "description": "Vertical portrait coordinate in pixels."},
+        "resource_id": {"type": "string", "description": "Optional Android view resource-id for logging."}
+      },
+      "required": ["x", "y"]
+    },
+    "adb_swipe": {
+      "type": "object",
+      "properties": {
+        "x1": {"type": "integer", "description": "Start x coordinate."},
+        "y1": {"type": "integer", "description": "Start y coordinate."},
+        "x2": {"type": "integer", "description": "End x coordinate."},
+        "y2": {"type": "integer", "description": "End y coordinate."},
+        "duration_ms": {"type": "integer", "description": "Swipe duration in milliseconds."}
+      },
+      "required": ["x1", "y1", "x2", "y2"]
+    },
+    "adb_type_text": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text string to type into the active Android EditText.",
+          "x-payload-tokens": 20
+        },
+        "submit": {"type": "boolean", "description": "Press KEYCODE_ENTER after typing."}
+      },
+      "required": ["text"]
+    },
+    "dump_uiautomator_xml": {
+      "type": "object",
+      "properties": {
+        "device": {"type": "string", "description": "ADB emulator serial id."},
+        "compressed": {"type": "boolean", "description": "Use compressed UIAutomator XML layout."}
+      },
+      "required": ["device"]
+    },
+    "launch_app": {
+      "type": "object",
+      "properties": {
+        "app_package": {"type": "string", "description": "Android application package name."},
+        "activity": {"type": "string", "description": "Optional target activity name."}
+      },
+      "required": ["app_package"]
+    },
+    "broadcast_intent": {
+      "type": "object",
+      "properties": {
+        "intent_action": {"type": "string", "description": "Android intent action string."},
+        "app_package": {"type": "string", "description": "Target Android package."}
+      },
+      "required": ["intent_action"]
+    },
+    "capture_screenshot": {
+      "type": "object",
+      "properties": {
+        "device": {"type": "string", "description": "ADB emulator serial id."}
+      },
+      "required": ["device"]
+    },
+    "adb_keyevent": {
+      "type": "object",
+      "properties": {
+        "keycode": {
+          "type": "string",
+          "enum": ["KEYCODE_BACK", "KEYCODE_HOME", "KEYCODE_ENTER", "KEYCODE_DEL"],
+          "description": "Android KeyEvent constant."
+        },
+        "device": {"type": "string", "description": "ADB emulator serial id."}
+      },
+      "required": ["keycode"]
+    }
+  },
+  "result_templates": {
+    "adb_tap": "adb -s {device} input tap ({n0}, {n1}) [{resource_id}] -> ok in {ms0}ms; top={app_package}{activity}",
+    "adb_swipe": "adb -s {device} input swipe -> scrolled {count0} list items in {ms0}ms; focused={resource_id}",
+    "adb_type_text": "adb -s {device} input text into {resource_id} -> {count0} chars committed in {ms0}ms at {t0}",
+    "dump_uiautomator_xml": "<hierarchy rotation=\"0\" device=\"{device}\" pkg=\"{app_package}\" nodes=\"{count0}\" ms=\"{ms0}\">\n  <node index=\"0\" class=\"android.widget.FrameLayout\" bounds=\"[0,0][1080,2400]\">\n    <node index=\"1\" resource-id=\"{app_package}:{resource_id}\" class=\"android.widget.Button\" clickable=\"true\" bounds=\"[840,2040][1020,2220]\" />\n    <node index=\"2\" class=\"android.widget.TextView\" text=\"Active items: {count1}\" bounds=\"[48,260][640,340]\" />\n  </node>\n</hierarchy>",
+    "launch_app": "am start -n {app_package}/{activity} on {device} -> Status: ok LaunchState: WARM TotalTime: {ms0}ms",
+    "broadcast_intent": "am broadcast -a {intent_action} -p {app_package} on {device} -> Broadcast completed: result=0 ({ms0}ms)",
+    "capture_screenshot": "screencap {device} -> 1080x2400 portrait ({n0} KB, {ms0}ms) top={app_package}{activity} at {t0}",
+    "adb_keyevent": "adb -s {device} input keyevent -> ok in {ms0}ms; resumed={app_package}{activity} at {t0}",
+    "default": "adb_action device={device} pkg={app_package} view={resource_id} status=ok ms={ms0} at {t0}"
+  },
+  "objective_template": "{verb} the AndroidWorld task on {device} ({app_package}): {task}.",
+  "followup_templates": [
+    "Dump the UIAutomator XML for {app_package} on {device} and confirm {resource_id} reflects the saved state.",
+    "Capture a final portrait screenshot on {device} verifying {task}."
+  ],
+  "followup_connectives": ["Next, ", "Now ", "Finally, "],
+  "intro_doc_templates": [
+    "----- ANDROIDWORLD EMULATOR TASK #{n0} -----\ndevice: {device}   display: 1080x2400 (portrait, 420dpi)   started: {t0}\ntarget_app: {app_package} ({activity})\nprimary_view: {resource_id}\ninstruction: {task}.\nnotes: Keep each step concise; ground taps against the latest portrait screenshot and UIAutomator XML.\n-------------------------------------------\n",
+    "Mobile GUI Eval #{n0} ({t0}) on {device}\nApp: {app_package} | Starting view: {resource_id}\nTask: {task}.\nUse ADB tap/swipe/type and UIAutomator XML to complete the goal cleanly.\n"
+  ],
+  "filler_templates": [
+    "<node index='{n0}' resource-id='{app_package}:{resource_id}' class='android.widget.TextView' clickable='true' bounds='[48,{n1}][980,{n2}]' />",
+    "{t0} SurfaceFlinger device={device} frame={n0} res=1080x2400 vsync_ms={ms0}",
+    "{t0} ActivityTaskManager device={device} resumed={app_package}{activity} ms={ms0}",
+    "{t0} UIAutomator device={device} nodes={count0} xml_bytes={n0} dump_ms={ms0}",
+    "{t0} InputDispatcher device={device} target={resource_id} latency_ms={ms0} handled=true",
+    "{t0} IntentResolver device={device} action={intent_action} pkg={app_package} matched=1"
+  ],
+  "payload_templates": [
+    "Standup 07:15 weekdays — {app_package}",
+    "Q3-Report-Archive-{n0}.pdf",
+    "Alex Rivera 555-01{n0}",
+    "Sync checklist item {n0} verified"
+  ],
+  "compaction_summary_template": "{verb} AndroidWorld task on {device} ({app_package}): {task}. So far: executed {tool_a}, {tool_b}, and {tool_c} targeting {resource_id}; continuing from the current portrait screen."
+}

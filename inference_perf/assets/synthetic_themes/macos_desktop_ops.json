@@ -1,0 +1,179 @@
+{
+  "name": "macos_desktop_ops",
+  "system_prompt": "You are an autonomous macOS desktop administration and fleet-migration agent. Operate across AppleScript/osascript, launchctl LaunchAgents and LaunchDaemons, Homebrew formulae/casks, Spotlight/Finder, and the AppKit AXUIElement accessibility tree alongside desktop screenshots. Prefer read-only diagnostics before modifying launchd plists, Homebrew packages, or System Settings controls, and verify every outcome cleanly.",
+  "verbs": ["Migrate", "Configure", "Audit", "Repair", "Verify", "Provision"],
+  "entities": {
+    "host": ["mbp-eng-014.local", "macstudio-ci-003.local", "mbp-ops-088.local", "macmini-qa-021.local", "mbp-dev-109.local"],
+    "plist_label": [
+      "com.org.agent.telemetry",
+      "homebrew.mxcl.postgresql@16",
+      "com.org.security.certsync",
+      "homebrew.mxcl.redis",
+      "com.org.backup.snapshotd"
+    ],
+    "formula": ["python@3.12", "git", "jq", "ripgrep", "node@22", "openssl@3"],
+    "app": ["System Settings", "Finder", "Terminal", "Activity Monitor", "Keychain Access"],
+    "path": [
+      "/Library/LaunchDaemons/com.org.agent.telemetry.plist",
+      "/Users/admin/Library/LaunchAgents/com.org.certsync.plist",
+      "/opt/homebrew/etc/redis.conf",
+      "/opt/homebrew/var/log/agent.log",
+      "/Applications/Utilities/Terminal.app"
+    ],
+    "control": [
+      "AXButton:'Allow in Background'",
+      "AXCheckBox:'Enable Remote Login'",
+      "AXTextField:'Spotlight Search'",
+      "AXPopUpButton:'DNS Profile'",
+      "AXButton:'Apply Settings'"
+    ],
+    "task": [
+      "migrate Intel Homebrew prefixes to /opt/homebrew and verify LaunchAgent startup",
+      "audit launchctl background service plists and restart the degraded daemon cleanly",
+      "reconcile System Settings login items via AppKit accessibility tree and osascript",
+      "locate stale configuration bundles via Spotlight/Finder and validate permissions",
+      "pin Homebrew toolchain formulae and verify PATH integration across Terminal profiles"
+    ]
+  },
+  "tool_names": [
+    "run_osascript",
+    "manage_launchctl",
+    "run_homebrew",
+    "inspect_appkit_tree",
+    "finder_spotlight",
+    "gui_click",
+    "gui_type_text",
+    "capture_screen"
+  ],
+  "tool_descriptions": {
+    "run_osascript": "Execute an AppleScript or JavaScript for Automation (JXA) snippet via osascript to inspect or automate macOS desktop applications, System Events, and window state. Use this for structured AppKit automation when native CLI flags do not exist.",
+    "manage_launchctl": "Inspect, bootstrap, bootout, or kickstart LaunchAgents and LaunchDaemons via launchctl print/list/kickstart. Prefer read-only launchctl print before restarting or reloading any background service plist.",
+    "run_homebrew": "Run Homebrew (brew) commands to list installed formulae/casks, audit prefix health (brew doctor), or install/upgrade pinned Apple Silicon packages under /opt/homebrew. Use this to standardize developer and fleet toolchains.",
+    "inspect_appkit_tree": "Inspect the macOS AppKit NSAccessibility (AXUIElement) tree for an active application window, returning AXRole, AXTitle, AXFrame bounds, and enabled states. Use this alongside Retina screenshots to locate System Settings or Finder controls accurately.",
+    "finder_spotlight": "Query Spotlight metadata via mdfind or inspect Finder folder entries, bundle identifiers, and extended attributes at a target macOS path. Use this to locate plist files, app bundles, and config artifacts quickly.",
+    "gui_click": "Click a macOS UI element at logical Retina screen coordinates (x, y) inside the focused application window. Use this for macOS System Settings toggles, Finder dialogs, and privacy/background-item panels.",
+    "gui_type_text": "Type text into the currently focused macOS AppKit text field, Spotlight bar, or Terminal window, optionally pressing Return. Verify focus via inspect_appkit_tree or gui_click before typing.",
+    "capture_screen": "Capture a screenshot of the active macOS display or window via screencapture and return logical resolution, backing scale factor, and active application metadata."
+  },
+  "tool_parameters": {
+    "run_osascript": {
+      "type": "object",
+      "properties": {
+        "app": {"type": "string", "description": "Primary macOS application targeted by the script."},
+        "code": {
+          "type": "string",
+          "description": "AppleScript or JXA snippet to run via osascript.",
+          "x-payload-tokens": 50
+        }
+      },
+      "required": ["app", "code"]
+    },
+    "manage_launchctl": {
+      "type": "object",
+      "properties": {
+        "plist_label": {"type": "string", "description": "Reverse-DNS launchd service label."},
+        "action": {
+          "type": "string",
+          "enum": ["print", "kickstart", "bootstrap", "bootout"],
+          "description": "launchctl subcommand to execute."
+        }
+      },
+      "required": ["plist_label", "action"]
+    },
+    "run_homebrew": {
+      "type": "object",
+      "properties": {
+        "formula": {"type": "string", "description": "Homebrew formula or cask name."},
+        "subcommand": {
+          "type": "string",
+          "enum": ["info", "install", "upgrade", "list"],
+          "description": "brew subcommand to run."
+        }
+      },
+      "required": ["formula", "subcommand"]
+    },
+    "inspect_appkit_tree": {
+      "type": "object",
+      "properties": {
+        "app": {"type": "string", "description": "Active macOS application name."},
+        "max_nodes": {"type": "integer", "description": "Maximum AXUIElement nodes to return."}
+      },
+      "required": ["app"]
+    },
+    "finder_spotlight": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Directory or file path scope for Finder/Spotlight lookup."},
+        "query": {"type": "string", "description": "Spotlight mdfind query or filename pattern."}
+      },
+      "required": ["path"]
+    },
+    "gui_click": {
+      "type": "object",
+      "properties": {
+        "x": {"type": "integer", "description": "Logical x screen coordinate."},
+        "y": {"type": "integer", "description": "Logical y screen coordinate."},
+        "control": {"type": "string", "description": "AXUIElement label for logging."}
+      },
+      "required": ["x", "y"]
+    },
+    "gui_type_text": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Literal string to enter into the active macOS input field.",
+          "x-payload-tokens": 28
+        },
+        "press_return": {"type": "boolean", "description": "Whether to press Return after typing."}
+      },
+      "required": ["text"]
+    },
+    "capture_screen": {
+      "type": "object",
+      "properties": {
+        "app": {"type": "string", "description": "Application window or desktop to capture."}
+      },
+      "required": ["app"]
+    }
+  },
+  "result_templates": {
+    "run_osascript": "osascript app=\"{app}\" on {host} -> exit=0 elapsed_ms={ms0} at {t0}\nresult: window_count={count0} frontmost=\"{app}\" control=\"{control}\"",
+    "manage_launchctl": "launchctl {plist_label} on {host}: state=running pid={n0} last_exit=0 path={path} ({ms0}ms)",
+    "run_homebrew": "brew {formula} on {host} (/opt/homebrew): installed=true cellar_files={count0} elapsed_ms={ms0} at {t0}",
+    "inspect_appkit_tree": "AppKit AX tree app=\"{app}\" ({count0} nodes, {ms0}ms):\n  [0] AXWindow title=\"{app}\" frame=(0,25,1440,875)\n  [1] {control} enabled=true frame=(410,320,180,32)\n  [2] AXStaticText value=\"Service {plist_label} active\"",
+    "finder_spotlight": "mdfind/Finder path={path} ({count0} entries, {ms0}ms):\n  {path} (plist, owner=root:wheel, modified {t0})\n  formula_ref=/opt/homebrew/opt/{formula}",
+    "gui_click": "gui_click(x={n0}, y={n1}, {control}) in {app} -> ok in {ms0}ms at {t0}",
+    "gui_type_text": "gui_type_text({control}) in {app} -> typed {count0} chars in {ms0}ms at {t0}",
+    "capture_screen": "screencapture app=\"{app}\" on {host} (1440x900 @2x, {n0} KB, {ms0}ms) at {t0}",
+    "default": "macos_ops host={host} app={app} label={plist_label} status=ok elapsed_ms={ms0} at {t0}"
+  },
+  "objective_template": "{verb} macOS workstation {host} ({app}): {task} covering launchd service {plist_label}, Homebrew formula {formula}, and {path}.",
+  "followup_templates": [
+    "Verify launchctl reports {plist_label} running cleanly with exit status 0 on {host}.",
+    "Check {control} in {app} and confirm {formula} is linked under /opt/homebrew/bin.",
+    "Capture a final screenshot of {app} on {host} confirming the migrated macOS configuration."
+  ],
+  "followup_connectives": ["Next, ", "Also, ", "Following up, ", "Finally, "],
+  "intro_doc_templates": [
+    "----- MACOS FLEET MIGRATION TICKET #{n0} -----\nhost: {host}   os: macOS 15 Sequoia (arm64)   opened: {t0}\nlaunchd_label: {plist_label}   formula: {formula}\nconfig_path: {path}   app: {app}\ntask: {task}.\nrequirements:\n  1. Inspect launchctl state, Homebrew prefix, and AppKit accessibility hierarchy first.\n  2. Apply changes cleanly without breaking code-signing or background permissions.\n----------------------------------------------\n",
+    "Workstation Provisioning Check #{n0} on {host} ({t0})\nTarget plist: {plist_label} ({path})\nHomebrew package: {formula} | UI panel: {app} ({control})\nObjective: {task}, and confirm steady-state health via launchctl and screenshot verification.\n"
+  ],
+  "filler_templates": [
+    "{t0} launchd host={host} label={plist_label} state=running pid={n0} ms={ms0}",
+    "{t0} AXUIElement app='{app}' control=\"{control}\" nodes={count0} sync_ms={ms0}",
+    "{t0} homebrew host={host} prefix=/opt/homebrew formula={formula} status=linked ms={ms0}",
+    "{t0} spotlight host={host} path='{path}' hits={count0} took_ms={ms0}",
+    "{t0} osascript host={host} app='{app}' exit=0 elapsed_ms={ms0}",
+    "{t0} windowserver host={host} res=1440x900 scale=2x frame={n0} paint_ms={ms0}",
+    "{t0} plist_lint path='{path}' valid=true entries={count0}",
+    "{t0} mdm_audit host={host} profile=fleet-baseline compliant={pct0}% checks={count0}"
+  ],
+  "payload_templates": [
+    "tell application \"System Events\" to tell process \"{app}\" to get name of every UI element of window 1",
+    "tell application \"{app}\" to activate\ndelay 0.5\ntell application \"System Events\" to click UI element \"{control}\" of window 1 of process \"{app}\"",
+    "brew upgrade {formula} && launchctl kickstart -k system/{plist_label}",
+    "mdfind -onlyin /Library/LaunchDaemons '{plist_label}' && plutil -lint '{path}'"
+  ],
+  "compaction_summary_template": "{verb} macOS host {host} ({plist_label}, {formula}, {app}): {task}. So far: ran {tool_a}, {tool_b}, and {tool_c} inspecting launchd, Homebrew, and AppKit UI state. Continuing final verification."
+}

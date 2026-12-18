@@ -1,0 +1,189 @@
+{
+  "name": "ios_simulator_qa",
+  "system_prompt": "You are an autonomous iOS Simulator QA and SwiftUI/UIKit engineering agent. Combine xcodebuild compilation and XCTest runs, xcrun simctl app lifecycle commands, XCTest UI hierarchy inspection, simulator tap/type interactions, portrait screenshots, and targeted Swift source edits to diagnose and fix UI regressions. Verify every Swift fix by rebuilding with xcodebuild, relaunching in the Simulator, and confirming both XCTest output and visual layout.",
+  "verbs": ["Debug", "Fix", "Verify", "Validate", "Inspect", "Resolve"],
+  "entities": {
+    "simulator": ["iPhone 16 Pro (iOS 18.2)", "iPhone 16 (iOS 18.2)", "iPhone 15 Pro (iOS 18.0)", "iPhone SE 3rd gen (iOS 18.2)"],
+    "bundle_id": [
+      "com.example.ShopSwift",
+      "com.example.FieldNotes",
+      "com.example.TransitWallet",
+      "com.example.HealthTracker",
+      "com.example.TeamInbox"
+    ],
+    "scheme": ["ShopSwiftApp", "FieldNotesApp", "TransitWalletApp", "HealthTrackerApp", "TeamInboxApp"],
+    "swift_file": [
+      "Sources/Views/CheckoutSheetView.swift",
+      "Sources/Views/NavigationHeaderView.swift",
+      "Sources/ViewModels/CartSummaryViewModel.swift",
+      "Sources/Views/FilterBarView.swift",
+      "Tests/UITests/CheckoutFlowUITests.swift"
+    ],
+    "view_id": [
+      "checkout.confirmButton",
+      "cart.totalLabel",
+      "filter.applyChip",
+      "inbox.searchField",
+      "profile.saveChangesButton"
+    ],
+    "test_case": [
+      "CheckoutFlowUITests/testDynamicTypeLayoutNoClip",
+      "CartSummaryUITests/testApplyPromoAndSubmit",
+      "FilterBarUITests/testMultiSelectBadgeUpdate",
+      "InboxNavigationUITests/testSearchAndArchiveRow"
+    ],
+    "task": [
+      "fix clipped button labels under Dynamic Type in the checkout sheet and pass XCUITest",
+      "resolve the overlapping safe-area footer on portrait screens and confirm visual alignment",
+      "repair the disabled Save button state transition after form validation in SwiftUI",
+      "fix the search filter chip reset bug and verify list refresh in the iOS Simulator"
+    ]
+  },
+  "tool_names": [
+    "run_xcodebuild",
+    "simctl_app",
+    "inspect_xctest_hierarchy",
+    "sim_tap",
+    "sim_type_text",
+    "edit_swift_file",
+    "capture_sim_screenshot",
+    "read_swift_file"
+  ],
+  "tool_descriptions": {
+    "run_xcodebuild": "Build the iOS app scheme or execute XCTest/XCUITest cases targeting a booted iOS Simulator via `xcodebuild`. Returns compiler diagnostics, build timing, and per-test pass/fail results. Note that clean or incremental Swift compilation takes noticeably longer than interactive simulator UI taps.",
+    "simctl_app": "Install a compiled `.app` bundle, launch or terminate an application by bundle identifier, or reset app permissions on the booted iOS Simulator via `xcrun simctl`. Use this after xcodebuild produces a fresh build.",
+    "inspect_xctest_hierarchy": "Dump the XCTest / SwiftUI / UIKit accessibility element hierarchy for the currently visible iOS Simulator screen, including accessibilityIdentifiers, frames, labels, hittable flags, and safe-area bounds.",
+    "sim_tap": "Tap a UIKit or SwiftUI element on the booted iOS Simulator at portrait logical coordinates (x, y) or accessibility identifier. Use this during live visual QA passes to trigger navigation sheets, switches, and confirmation buttons.",
+    "sim_type_text": "Enter text into the currently focused UITextField, SwiftUI TextField, or UISearchBar inside the booted iOS Simulator. Tap the input field first to confirm keyboard focus.",
+    "edit_swift_file": "Apply a targeted in-place replacement in a SwiftUI, UIKit, or XCTest source file and return a unified diff. Read the target Swift file first so old_string matches the existing source lines verbatim.",
+    "capture_sim_screenshot": "Capture a portrait screenshot from the booted iOS Simulator via `xcrun simctl io booted screenshot` and return pixel dimensions, scale factor, and active view controller metadata.",
+    "read_swift_file": "Read a Swift source or XCUITest file with line numbers to inspect view modifiers, state bindings, accessibility identifiers, or failing assertions before applying an edit."
+  },
+  "tool_parameters": {
+    "run_xcodebuild": {
+      "type": "object",
+      "properties": {
+        "scheme": {"type": "string", "description": "Xcode scheme name to build or test."},
+        "simulator": {"type": "string", "description": "Target iOS Simulator destination string."},
+        "action": {
+          "type": "string",
+          "enum": ["build", "test", "build-for-testing"],
+          "description": "xcodebuild action to run."
+        },
+        "test_case": {"type": "string", "description": "Optional single XCTest identifier filter."}
+      },
+      "required": ["scheme", "action"]
+    },
+    "simctl_app": {
+      "type": "object",
+      "properties": {
+        "bundle_id": {"type": "string", "description": "iOS application bundle identifier."},
+        "operation": {
+          "type": "string",
+          "enum": ["install", "launch", "terminate", "privacy-reset"],
+          "description": "simctl lifecycle operation."
+        }
+      },
+      "required": ["bundle_id", "operation"]
+    },
+    "inspect_xctest_hierarchy": {
+      "type": "object",
+      "properties": {
+        "bundle_id": {"type": "string", "description": "Running iOS app bundle identifier."},
+        "view_id": {"type": "string", "description": "Optional accessibilityIdentifier subtree filter."}
+      },
+      "required": ["bundle_id"]
+    },
+    "sim_tap": {
+      "type": "object",
+      "properties": {
+        "x": {"type": "integer", "description": "Portrait logical x coordinate."},
+        "y": {"type": "integer", "description": "Portrait logical y coordinate."},
+        "view_id": {"type": "string", "description": "Optional accessibilityIdentifier for logging."}
+      },
+      "required": ["x", "y"]
+    },
+    "sim_type_text": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Literal text to type into the active iOS text field.",
+          "x-payload-tokens": 26
+        },
+        "dismiss_keyboard": {"type": "boolean", "description": "Tap Return/Done to dismiss the soft keyboard."}
+      },
+      "required": ["text"]
+    },
+    "edit_swift_file": {
+      "type": "object",
+      "properties": {
+        "swift_file": {"type": "string", "description": "Repo-relative Swift file path."},
+        "old_string": {
+          "type": "string",
+          "description": "Exact Swift lines to replace.",
+          "x-payload-tokens": 45
+        },
+        "new_string": {
+          "type": "string",
+          "description": "Updated Swift implementation.",
+          "x-payload-tokens": 80
+        }
+      },
+      "required": ["swift_file", "old_string", "new_string"]
+    },
+    "capture_sim_screenshot": {
+      "type": "object",
+      "properties": {
+        "simulator": {"type": "string", "description": "Booted iOS Simulator device name."}
+      },
+      "required": ["simulator"]
+    },
+    "read_swift_file": {
+      "type": "object",
+      "properties": {
+        "swift_file": {"type": "string", "description": "Repo-relative Swift file path to read."},
+        "start_line": {"type": "integer", "description": "First line to inspect (1-based)."},
+        "end_line": {"type": "integer", "description": "Last line to inspect."}
+      },
+      "required": ["swift_file"]
+    }
+  },
+  "result_templates": {
+    "run_xcodebuild": "xcodebuild scheme={scheme} destination=\"{simulator}\": ** TEST SUCCEEDED **\nExecuted {count0} tests, with 0 failures in {n0}.{n1} seconds ({test_case} PASSED)\nWarnings: {count1} | DerivedData cache hit: {pct0}%",
+    "simctl_app": "xcrun simctl booted {bundle_id}: pid={n0} status=launched elapsed_ms={ms0} at {t0}",
+    "inspect_xctest_hierarchy": "XCTest UI hierarchy app={bundle_id} ({count0} elements, {ms0}ms):\n  Application '{bundle_id}', frame={{0,0,393,852}}\n    Button identifier='{view_id}' label='Confirm' hittable=true frame={{24,742,345,52}}\n    StaticText identifier='cart.totalLabel' label='$148.00' frame={{24,690,345,28}}",
+    "sim_tap": "sim_tap(x={n0}, y={n1}, id={view_id}) on \"{simulator}\" -> ok in {ms0}ms at {t0}",
+    "sim_type_text": "sim_type_text(id={view_id}) on \"{simulator}\" -> entered {count0} chars in {ms0}ms at {t0}",
+    "edit_swift_file": "edited {swift_file} (+{n0} -{n1})\n--- a/{swift_file}\n+++ b/{swift_file}\n@@ -{n2},5 +{n2},7 @@ var body: some View\n-    .frame(height: 44)\n+    .frame(minHeight: 44)\n+    .fixedSize(horizontal: false, vertical: true)\n+    .accessibilityIdentifier(\"{view_id}\")",
+    "capture_sim_screenshot": "simctl screenshot \"{simulator}\" -> 1179x2556 portrait @3x ({n0} KB, {ms0}ms) app={bundle_id} at {t0}",
+    "read_swift_file": "{swift_file}\n  {n0} | struct ScreenContentView: View {{\n  {n1} |     @ObservedObject var viewModel: SummaryViewModel\n  {n2} |     var body: some View {{\n  {n3} |         VStack(spacing: 12) {{\n  {n4} |             Button(\"Confirm\") {{ viewModel.submit() }}\n  {n5} |                 .accessibilityIdentifier(\"{view_id}\")\n  {n6} |         }}.safeAreaInset(edge: .bottom) {{ EmptyView() }}\n  {n7} |     }}\n  {n8} | }}",
+    "default": "ios_qa simulator=\"{simulator}\" bundle={bundle_id} view={view_id} status=ok ms={ms0} at {t0}"
+  },
+  "objective_template": "{verb} iOS Simulator QA regression on {simulator} ({bundle_id}, scheme {scheme}): {task} in {swift_file} and confirm {test_case} passes.",
+  "followup_templates": [
+    "Re-run {test_case} via xcodebuild on {simulator} and confirm {view_id} is hittable with zero clipping.",
+    "Inspect {swift_file} and the latest simulator screenshot to verify safe-area spacing on {simulator}.",
+    "Check whether {bundle_id} produces any layout warnings during portrait interaction around {view_id}."
+  ],
+  "followup_connectives": ["Next, ", "Also, ", "Following up, ", "Finally, "],
+  "intro_doc_templates": [
+    "----- IOS SIMULATOR QA TICKET #{n0} -----\nsimulator: {simulator} (portrait 393x852pt / 1179x2556px @3x)   opened: {t0}\nscheme: {scheme}   bundle_id: {bundle_id}\nsuspect_file: {swift_file}   view_id: {view_id}\nfailing_test: {test_case}\ntask: {task}.\nworkflow:\n  1. Inspect simulator screenshot + XCTest UI hierarchy and read {swift_file}.\n  2. Patch SwiftUI/UIKit layout or state logic, rebuild with xcodebuild, relaunch with simctl.\n  3. Verify visual layout and green XCUITest execution.\n-----------------------------------------\n",
+    "Xcode CI Visual Regression #{n0} ({t0})\nDevice: {simulator} | App: {bundle_id} | Scheme: {scheme}\nFailed XCUITest: {test_case} (element {view_id} clipped or not hittable)\nFile to inspect: {swift_file}\nObjective: {task}.\n"
+  ],
+  "filler_templates": [
+    "{t0} xcodebuild scheme={scheme} target=CompileSwift file={swift_file} ms={ms0}",
+    "{t0} simctl device='{simulator}' bundle={bundle_id} state=Booted pid={n0}",
+    "{t0} XCTest runner={test_case} element='{view_id}' hittable=true frame_y={n0}",
+    "{t0} swiftc {swift_file}:{n0}: note: inferred View body type checked in {ms0}ms",
+    "{t0} CoreSimulator frame={n0} res=1179x2556 scale=3x encode_ms={ms0}",
+    "{t0} UIKitLayoutEngine view='{view_id}' safe_area_bottom=34pt constraints={count0}"
+  ],
+  "payload_templates": [
+    "Button(action: viewModel.submit) {{\n    Text(\"Confirm Order\")\n        .lineLimit(2)\n        .minimumScaleFactor(0.85)\n}}\n.frame(minHeight: 48)\n.accessibilityIdentifier(\"{view_id}\")",
+    "VStack(alignment: .leading, spacing: 12) {{\n    HeaderSectionView(title: viewModel.title)\n    ScrollView {{ ContentRowsView(items: viewModel.items) }}\n}}\n.safeAreaPadding(.bottom, 16)",
+    "func testLayoutHittable() {{\n    let btn = app.buttons[\"{view_id}\"]\n    XCTAssertTrue(btn.waitForExistence(timeout: 5))\n    XCTAssertTrue(btn.isHittable)\n    btn.tap()\n}}",
+    "let query = \"promo-q4-{n0}\"\nviewModel.applyFilter(query)"
+  ],
+  "compaction_summary_template": "{verb} iOS Simulator QA issue on {simulator} ({bundle_id}, {swift_file}, {view_id}): {task}. So far: ran {tool_a}, {tool_b}, and {tool_c}; inspected XCTest hierarchy and Swift source. Continuing rebuild and visual verification."
+}

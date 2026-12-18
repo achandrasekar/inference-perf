@@ -83,3 +83,4 @@ When these workloads are run through a harness (like `inference-perf`), they sho
 - **batch-summarization-rag**: Simulates RAG or batch summarization with long inputs.
 - **batch-synthetic-data-generation**: Simulates high-throughput synthetic data generation.
 - **agentic-trace-replay**: Replays real OpenTelemetry agent traces, preserving the causal chain of tool-driven LLM calls, the mix of conversational and independent calls, and the growing shared-prefix patterns of production agent runs.
+- **cross-os-mobile**: Benchmarks non-Linux desktop and mobile GUI agents spanning Windows/macOS/Linux fleet migration, AndroidWorld portrait emulator loops (synthetic + `multimodal_gui` replay), and iOS Simulator QA/dev with bimodal Xcode build and UI waits.

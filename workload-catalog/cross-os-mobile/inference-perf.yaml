@@ -1,0 +1,78 @@
+# Cross-OS & Mobile GUI Agent Suite (Default Mix: Windows, macOS, Android, iOS)
+# Exercises heterogeneous OS system heads, mixed desktop/portrait vision tiling, and session affinity.
+
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 144
+    seed: 42
+    theme_mix:
+      windows_desktop_ops: { weight: 0.25 }
+      macos_desktop_ops: { weight: 0.25 }
+      android_mobile_gui: { weight: 0.25 }
+      ios_simulator_qa: { weight: 0.25 }
+    shared_system_prompt_len: 1250
+    system_head_scope: theme
+    turns_per_session: { type: uniform, min: 1, max: 3 }
+    tool_loop_depth: { type: uniform, min: 8, max: 16 }
+    tool_catalog_size_per_agent: { type: fixed, mean: 8 }
+    parallel_tool_calls_per_step: { type: fixed, mean: 1 }
+    input_tokens_per_turn: { type: lognormal, min: 120, max: 1600, mean: 400, std_dev: 250 }
+    output_tokens_per_turn: { type: lognormal, min: 30, max: 1400, mean: 260, std_dev: 220 }
+    tool_result_tokens: { type: lognormal, min: 200, max: 3500, mean: 1050, std_dev: 650 }
+    tool_call_latency_sec: "Min(Max(LogNormal(0.3, 0.7), 0.4), 12.0)"
+    user_think_time_sec: { type: uniform, min: 2, max: 12 }
+    max_events_per_session: 96
+    bad_tool_call_handling: use_recorded
+    multimodal:
+      image:
+        count: { type: fixed, mean: 1 }
+        representation: jpeg
+        resolutions:
+          - resolution: "1080p"
+            weight: 0.25
+          - resolution: { width: 1440, height: 900 }
+            weight: 0.25
+          - resolution: { width: 412, height: 915 }
+            weight: 0.20
+          - resolution: { width: 393, height: 852 }
+            weight: 0.15
+          - resolution: { width: 1080, height: 2400 }
+            weight: 0.15
+      max_retained_images: 4
+      attachment: user_followup
+      pin_resolution_per_session: true
+
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 8
+      session_rate: 1.0
+      duration: 900
+    - concurrent_sessions: 20
+      session_rate: 1.5
+      duration: 900
+    - concurrent_sessions: 36
+      session_rate: 2.0
+      duration: 900
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true

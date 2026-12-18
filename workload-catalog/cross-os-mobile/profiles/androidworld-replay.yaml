@@ -1,0 +1,53 @@
+# AndroidWorld Real Multimodal GUI Trajectory Replay
+# Replays recorded AndroidWorld step trajectories with portrait 1080x2400 synthetic fallback frames.
+
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/androidworld
+    format: multimodal_gui
+    num_dataset_entries: 116
+    use_static_model: true
+    static_model_name: Qwen/Qwen2.5-VL-72B-Instruct
+    image_retention_window: 3
+    synthesize_missing_images: true
+    default_synthetic_image_width: 1080
+    default_synthetic_image_height: 2400
+    default_step_wait_ms: 900
+    max_wait_ms: 8000
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 8
+      num_sessions: 16
+      max_stage_duration: 1800
+    - concurrent_sessions: 16
+      num_sessions: 32
+      max_stage_duration: 1800
+    - concurrent_sessions: 32
+      num_sessions: 64
+      max_stage_duration: 1800
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
