@@ -125,7 +125,7 @@ ROWS: List[Row] = [
     Row(ConversationReplayConfig, "tool_call_latency_sec", SECONDS, _REPLAY),
     *(
         Row(SyntheticAgenticConfig, f, WHOLE, _AGENTIC, minimum=1)
-        for f in ("input_tokens_per_turn", "output_tokens_per_turn", "turns_per_session")
+        for f in ("input_tokens_per_turn", "output_tokens_per_turn", "turns_per_session", "tool_result_tokens")
     ),
     *(
         Row(SyntheticAgenticConfig, f, WHOLE, _AGENTIC, minimum=0)

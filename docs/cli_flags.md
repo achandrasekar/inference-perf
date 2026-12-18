@@ -410,6 +410,42 @@ Security: Filter expressions use eval() and should only contain trusted input. |
 | `--data.synthetic_agentic.output_tokens_per_turn.type` | Enum (normal, skew_normal, lognormal, uniform, poisson, fixed) | Shape of the distribution to sample values from. |
 | `--data.synthetic_agentic.output_tokens_per_turn.variance` | float | Variance of the distribution. Exclusive with 'std_dev'. |
 | `--data.synthetic_agentic.output_tokens_per_turn.skew` | float | Skewness of the distribution. Only used when type is 'skew_normal'. |
+| `--data.synthetic_agentic.tool_result_tokens` | string | Target token size per tool-result observation, padded with domain-appropriate filler. Omit to emit each theme's raw result template verbatim. At least 1. |
+| `--data.synthetic_agentic.tool_result_tokens.min` | int | Smallest value the distribution can produce; samples below are clamped. |
+| `--data.synthetic_agentic.tool_result_tokens.max` | int | Largest value the distribution can produce; samples above are clamped. |
+| `--data.synthetic_agentic.tool_result_tokens.mean` | float | Mean of the distribution. |
+| `--data.synthetic_agentic.tool_result_tokens.std_dev` | float | Standard deviation of the distribution. Exclusive with 'variance'. |
+| `--data.synthetic_agentic.tool_result_tokens.total_count` | int | Total number of values to sample from the distribution. |
+| `--data.synthetic_agentic.tool_result_tokens.type` | Enum (normal, skew_normal, lognormal, uniform, poisson, fixed) | Shape of the distribution to sample values from. |
+| `--data.synthetic_agentic.tool_result_tokens.variance` | float | Variance of the distribution. Exclusive with 'std_dev'. |
+| `--data.synthetic_agentic.tool_result_tokens.skew` | float | Skewness of the distribution. Only used when type is 'skew_normal'. |
+| `--data.synthetic_agentic.multimodal.image.count` | string | Number of media items to generate per request: a Distribution, or an expression string like 'Poisson(2)'. At least 0. |
+| `--data.synthetic_agentic.multimodal.image.count.min` | int | Smallest value the distribution can produce; samples below are clamped. |
+| `--data.synthetic_agentic.multimodal.image.count.max` | int | Largest value the distribution can produce; samples above are clamped. |
+| `--data.synthetic_agentic.multimodal.image.count.mean` | float | Mean of the distribution. |
+| `--data.synthetic_agentic.multimodal.image.count.std_dev` | float | Standard deviation of the distribution. Exclusive with 'variance'. |
+| `--data.synthetic_agentic.multimodal.image.count.total_count` | int | Total number of values to sample from the distribution. |
+| `--data.synthetic_agentic.multimodal.image.count.type` | Enum (normal, skew_normal, lognormal, uniform, poisson, fixed) | Shape of the distribution to sample values from. |
+| `--data.synthetic_agentic.multimodal.image.count.variance` | float | Variance of the distribution. Exclusive with 'std_dev'. |
+| `--data.synthetic_agentic.multimodal.image.count.skew` | float | Skewness of the distribution. Only used when type is 'skew_normal'. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point` | string | Placement of media within the text prompt. Float (0=start, 1=end), a Distribution to sample from, or an expression string like 'Beta(2, 5)'. Within [0, 1]. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.min` | int | Smallest value the distribution can produce; samples below are clamped. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.max` | int | Largest value the distribution can produce; samples above are clamped. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.mean` | float | Mean of the distribution. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.std_dev` | float | Standard deviation of the distribution. Exclusive with 'variance'. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.total_count` | int | Total number of values to sample from the distribution. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.type` | Enum (normal, skew_normal, lognormal, uniform, poisson, fixed) | Shape of the distribution to sample values from. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.variance` | float | Variance of the distribution. Exclusive with 'std_dev'. |
+| `--data.synthetic_agentic.multimodal.image.insertion_point.skew` | float | Skewness of the distribution. Only used when type is 'skew_normal'. |
+| `--data.synthetic_agentic.multimodal.image.resolutions` | JSON | Resolution or list of weighted resolutions for generated images. |
+| `--data.synthetic_agentic.multimodal.image.representation` | Enum (png, jpeg, webp) | Wire encoding for emitted image bytes: ``png`` (default, lossless) or ``jpeg`` (lossy, smaller payload). Some VLMs prefer one or the other; consult the model's spec sheet. |
+| `--data.synthetic_agentic.multimodal.max_retained_images` | int | Sliding window of most recent images retained in prompt history at replay time. Older image parts are replaced with a text placeholder after live output substitution (preserving live assistant answers while invalidating the wire prefix at the pruned slot). Omit to retain all images until compaction. |
+| `--data.synthetic_agentic.multimodal.attachment` | Enum (user_followup, tool, user) | Where synthesized images attach: 'user_followup' (portable default), 'tool' (warning: role:'tool' image parts may be rejected with HTTP 400 by strict OpenAI/SGLang/vLLM Jinja templates), or 'user'. |
+| `--data.synthetic_agentic.multimodal.tokens_per_image_patch_pixels` | int | Pixels per visual token used when estimating image token counts for context compaction and max_model_len validation (default 784 = 28x28 spatial-merge ViT patches, matching Qwen2.5-VL). |
+| `--data.synthetic_agentic.multimodal.image_probability` | float | Probability of attaching screenshot(s) on each eligible step (0 < p <= 1; default 1.0 attaches on every eligible step; lower values model occasional plot/figure inspection without invalidating the prefix on every tool step). |
+| `--data.synthetic_agentic.multimodal.pin_resolution_per_session` | boolean | When true (default), draw one (width, height) resolution per session from image.resolutions so a single session stays on one device screen size rather than flipping resolutions mid-session. |
+| `--data.synthetic_agentic.multimodal.include_subagents` | boolean | When false (default), only root agent chains attach screenshots; spawned sub-agents remain text-only unless set true. |
+| `--data.synthetic_agentic.attempts_per_session` | int | Number of parallel independent attempt trajectories sharing the same initial system head and task prompt inside each session graph (Best-of-N / pass@k / RL rollout groups). Default 1 runs a single trajectory per session. |
 | `--data.synthetic_agentic.turns_per_session` | string | N user turns to the root agent (each triggers one agent run); default 1 = autonomous single-turn. At least 1. |
 | `--data.synthetic_agentic.turns_per_session.min` | int | Smallest value the distribution can produce; samples below are clamped. |
 | `--data.synthetic_agentic.turns_per_session.max` | int | Largest value the distribution can produce; samples above are clamped. |
@@ -423,6 +459,7 @@ Security: Filter expressions use eval() and should only contain trusted input. |
 | `--data.synthetic_agentic.theme_mix` | JSON | theme name -> weight. Preferred form is an explicit block, `{name: {weight: W}}`; a bare float `{name: W}` is also accepted for brevity. Default is an equal mix of the four built-in themes. Use theme_weights() to read normalized {name: float}. |
 | `--data.synthetic_agentic.seed` | int | Base seed for stable per-session RNG |
 | `--data.synthetic_agentic.shared_system_prompt_len` | int | Tokens of a fixed system-prompt head that opens EVERY agent call (the standing 'system head' real agents carry: tool instructions, policies). Defaults to 1000 because virtually every agentic flow ships a non-trivial system prompt; set 0 only for a deliberately head-less baseline. |
+| `--data.synthetic_agentic.system_head_scope` | Enum (session, theme, global) | Scope across which sessions share a byte-identical system prompt head: 'session' (default, seeded per session), 'theme' (byte-identical head and tool catalog across all sessions sharing a theme, enabling cross-session KV prefix caching), or 'global' (byte-identical head across all sessions regardless of theme). |
 | `--data.synthetic_agentic.tool_loop_depth` | string | How many times an agent goes around its tool loop before answering -- each iteration is a model call that emits a tool call and gets a result. 0 = answer directly (no tool loop). Then the agent makes one more model call for its final answer, so total model calls = this value + 1. Drawn fresh for each of the root's turns, and once for each sub-agent. Fallback fixed 2. At least 0. |
 | `--data.synthetic_agentic.tool_loop_depth.min` | int | Smallest value the distribution can produce; samples below are clamped. |
 | `--data.synthetic_agentic.tool_loop_depth.max` | int | Largest value the distribution can produce; samples above are clamped. |
@@ -442,7 +479,7 @@ Security: Filter expressions use eval() and should only contain trusted input. |
 | `--data.synthetic_agentic.sub_agents_per_spawn.variance` | float | Variance of the distribution. Exclusive with 'std_dev'. |
 | `--data.synthetic_agentic.sub_agents_per_spawn.skew` | float | Skewness of the distribution. Only used when type is 'skew_normal'. |
 | `--data.synthetic_agentic.max_depth` | int | Hard recursion terminator |
-| `--data.synthetic_agentic.max_events_per_session` | int | Self-limiting event budget |
+| `--data.synthetic_agentic.max_events_per_session` | int | Self-limiting event budget per session (when attempts_per_session > 1, the cap applies independently to each attempt). |
 | `--data.synthetic_agentic.tool_catalog_size_per_agent` | string | advertised tool-catalog size per agent (fallback fixed 8). At least 0. |
 | `--data.synthetic_agentic.tool_catalog_size_per_agent.min` | int | Smallest value the distribution can produce; samples below are clamped. |
 | `--data.synthetic_agentic.tool_catalog_size_per_agent.max` | int | Largest value the distribution can produce; samples above are clamped. |

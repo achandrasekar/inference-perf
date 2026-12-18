@@ -90,20 +90,24 @@ turn the agent runs a *tool loop* (call a tool, read the result, repeat) then an
 | `num_sessions` | Number of sessions to generate (load volume). | **required** |
 | `input_tokens_per_turn` | Size of each new user turn's content. | **required** |
 | `output_tokens_per_turn` | Size of a plain-text answer. (Tool-*call* outputs are sized from the call the generator builds, not this knob.) | **required** |
+| `tool_result_tokens` | Optional target token size per tool-result observation, padded with domain filler (models KV-cache growth from large file reads, logs, policy docs, or DOM dumps). | off (raw template) |
+| `multimodal` | Optional `{image, max_retained_images, attachment, tokens_per_image_patch_pixels, image_probability, pin_resolution_per_session, include_subagents}` policy attaching deterministic synthetic screenshots/images to turns and tool observations. `attachment` defaults to `user_followup` (portable across OpenAI/vLLM/SGLang/Anthropic; `tool` embeds images in `role: "tool"` and may be rejected with HTTP 400 by strict Jinja templates; `user` attaches only on user turns). `max_retained_images` is enforced at runtime after live output substitution. `pin_resolution_per_session` (default `true`) keeps one resolution per session; `image_probability` (default `1.0`) gates per-step attachment; `include_subagents` (default `false`) opts sub-agents into images; `tokens_per_image_patch_pixels` (default `784` = 28×28 ViT patches) sizes visual tokens for compaction and `max_model_len`. | off (text-only) |
+| `attempts_per_session` | Number of parallel independent attempt trajectories sharing the same initial system head and task prompt inside one session graph (Best-of-N / pass@k / RL rollout groups). Values `> 1` enable `isolate_branch_failures` so a failure in one attempt cancels only its own causal descendants. | `1` |
 | `turns_per_session` | User turns to the root agent (1 = autonomous, N = interactive multi-turn; context accumulates across turns). | fixed 1 |
 | `fanout_probability` | Chance an agent spawns sub-agents instead of just answering (rolled per root turn and per sub-agent). 0 = single-agent, 1 = full tree to `max_depth`. | 0 |
-| `theme_mix` | Content theme(s) + weights: `generic`, `db2_latency_incident`, `research_rag`, `code_change_task`. Each entry is `{name: {weight: W}}` (a bare `{name: W}` float is also accepted). | equal mix of all four |
+| `theme_mix` | Content theme(s) + weights. Any bundled theme JSON under `inference_perf/assets/synthetic_themes/` plus built-in `generic` is supported (core themes: `generic`, `db2_latency_incident`, `research_rag`, `code_change_task`). Each entry is `{name: {weight: W}}` (a bare `{name: W}` float is also accepted). | equal mix of the four core themes |
 | `tool_loop_depth` | How many times an agent goes around its tool loop before answering. 0 = answer directly; total model calls = this + 1. | fixed 2 |
 | `parallel_tool_calls_per_step` | Tool calls emitted in a single response (one loop iteration's width). | fixed 1 |
 | `tool_catalog_size_per_agent` | Number of tools advertised to the agent (prefill / KV stress). | fixed 8 |
 | `sub_agents_per_spawn` | How many children a spawning agent creates. | uniform 2–4 |
 | `max_depth` | Hard cap on sub-agent tree depth (a depth-`max_depth` agent never spawns). | 2 |
-| `max_events_per_session` | Budget on LLM calls per session, so a dense fan-out can't explode. | 64 |
+| `max_events_per_session` | Budget on LLM calls per session, so a dense fan-out can't explode. When `attempts_per_session > 1`, the cap applies independently to each attempt. | 64 |
 | `shared_system_prompt_len` | Tokens of a fixed system-prompt head that opens **every** agent call (the standing "system head" real agents carry). Set 0 for a head-less baseline. | 1000 |
-| `context_compaction` | `{trigger_tokens, target_tokens}`: when a turn's accumulated input crosses `trigger_tokens`, the next turn starts fresh with a `target_tokens`-sized summary replacing the transcript (a prefill drop + KV reset). | off (pure growth) |
+| `system_head_scope` | Prefix-sharing scope for the system head: `session` (unique head per session), `theme` (byte-identical head and tool catalog across all sessions sharing a theme, enabling cross-session KV prefix-tree caching), or `global` (byte-identical head across all sessions regardless of theme, with deterministic per-theme tool catalogs). | `session` |
+| `context_compaction` | `{trigger_tokens, target_tokens}`: evaluated both at round boundaries and mid-loop inside deep tool loops (using unbounded token counting plus resolution-derived visual token estimates capped to `max_retained_images`). When accumulated input crosses `trigger_tokens`, the next call starts fresh with `[system_head, user(summary + continuation)]` sized to `target_tokens` while keeping the causal predecessor edge and `wait_ms`. | off (pure growth) |
 | `tool_call_latency_sec` | Pause between an agent's steps, modelling tool round-trip time (an offline wait that frees the GPU). | fixed 1s |
 | `user_think_time_sec` | Pause before each follow-up turn (turns 2..N), modelling user read/think time. | fixed 10s |
-| `max_model_len` | Fail-fast ceiling: reject a config whose worst-case peak request (inputs + output) would exceed the model's context window, instead of 400-ing mid-run. | off |
+| `max_model_len` | Fail-fast ceiling: reject a config whose worst-case peak request (system head + tool catalog + accumulated turns/tool results + retained multimodal image tokens + output) would exceed the model's context window, instead of 400-ing mid-run. | off |
 | `seed` | Base seed for deterministic per-session generation. | 42 |
 
 Every distribution knob also accepts an [expression](./expressions.md) string. Counts are whole
@@ -183,8 +187,9 @@ the event's output.
   through the catalog from a seeded per-agent starting point, so successive rounds and sub-agents
   open on different tools.
 - **Fan-out**: a spawning agent's reasoning turn emits N parallel `dispatch_agent` tool calls in one
-  message (mirroring how real harnesses spawn sub-agents); each child runs its own loop and reports
-  back, and a merge turn synthesizes the reports. Children recurse down to `max_depth`.
+  message (mirroring how real harnesses spawn sub-agents); each child runs its own loop with an
+  isolated `::sa:d{depth}:sub{c}` session-ID suffix (composed onto any `::attempt:{k}` suffix) and
+  reports back, and a merge turn synthesizes the reports. Children recurse down to `max_depth`.
 - **Determinism**: all randomness derives from `seed` and the session index, so a given
   `(config, session_index)` produces a byte-identical graph across runs.
 - **Content themes** supply the domain flavor (an SRE latency incident, a RAG research task, a code

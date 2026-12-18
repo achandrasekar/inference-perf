@@ -12,11 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional, Union, cast
+import math
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from inference_perf.config.common import Distribution, StrictBaseModel, check_seconds, check_whole_number
+from inference_perf.config.datagen.multimodal import AnyResolution, ImageDatagenConfig, ResolutionPreset
 
 # Sentinel for "do not clamp inter-event waits". The replay runtime clamps with
 # ``min(event.wait_ms, max_wait_ms)``, so disabling a cap means raising that
@@ -609,6 +611,151 @@ class ThemeSpec(BaseModel):
     weight: float = Field(..., ge=0.0, description="Relative sampling weight for this theme")
 
 
+DEFAULT_IMAGE_PATCH_PIXELS = 784  # 28x28 spatial-merge ViT patch (e.g. Qwen2.5-VL)
+MIN_IMAGE_TOKEN_ESTIMATE = 64
+_DEFAULT_IMAGE_WH: Tuple[int, int] = (512, 512)
+_RESOLUTION_PRESET_WH: Dict[ResolutionPreset, Tuple[int, int]] = {
+    ResolutionPreset.P4K: (3840, 2160),
+    ResolutionPreset.P1080: (1920, 1080),
+    ResolutionPreset.P720: (1280, 720),
+    ResolutionPreset.P360: (640, 360),
+}
+
+
+def estimate_image_tokens(width: int, height: int, pixels_per_token: int = DEFAULT_IMAGE_PATCH_PIXELS) -> int:
+    """Estimate visual tokens for a ``width x height`` image using a ViT patch budget."""
+    if width <= 0 or height <= 0:
+        return MIN_IMAGE_TOKEN_ESTIMATE
+    return max(MIN_IMAGE_TOKEN_ESTIMATE, math.ceil((width * height) / max(1, pixels_per_token)))
+
+
+def _resolution_wh(res: AnyResolution) -> Tuple[int, int]:
+    if isinstance(res, ResolutionPreset):
+        return _RESOLUTION_PRESET_WH[res]
+    return res.width, res.height
+
+
+class SystemHeadScope(str, Enum):
+    """Scope across which synthetic_agentic shares a byte-identical system prompt head.
+
+    session
+        Seed the system head and its filler per session (default; each session gets
+        its own seeded head).
+
+    theme
+        Seed the system head, its filler, and the tool catalog size per theme
+        (independent of session index) so all sessions sharing a theme share a
+        byte-identical system prompt head and tool catalog for cross-session KV
+        prefix-tree caching.
+
+    global
+        Seed the system head from a single global seed (independent of both session
+        index and theme) while keeping per-theme tool catalogs deterministic.
+    """
+
+    SESSION = "session"
+    THEME = "theme"
+    GLOBAL = "global"
+
+
+class SyntheticAgenticImageAttachment(str, Enum):
+    """Where synthesized images attach inside a synthetic_agentic session.
+
+    user_followup
+        Attach an initial image on turn 0 and append a role:user screenshot
+        observation message after each tool-result step. Portable default compatible
+        with OpenAI-compatible, vLLM, SGLang, and Anthropic VLM servers.
+
+    tool
+        Attach an initial image on turn 0 and embed step images directly inside
+        the last role:tool result message of each step. Warning: ``role: "tool"``
+        image parts can be rejected with HTTP 400 by strict OpenAI, SGLang, or vLLM
+        Jinja chat templates; prefer ``user_followup`` for portable runs.
+
+    user
+        Attach images only on root user turns (skipping intermediate tool steps).
+    """
+
+    USER_FOLLOWUP = "user_followup"
+    TOOL = "tool"
+    USER = "user"
+
+
+class SyntheticAgenticMultimodalConfig(StrictBaseModel):
+    """Multimodal screenshot/image observation policy for synthetic_agentic sessions."""
+
+    image: ImageDatagenConfig = Field(
+        default_factory=ImageDatagenConfig,
+        description="Image resolution, representation (png/jpeg), and per-step count settings.",
+    )
+    max_retained_images: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Sliding window of most recent images retained in prompt history at replay time. Older image "
+            "parts are replaced with a text placeholder after live output substitution (preserving live "
+            "assistant answers while invalidating the wire prefix at the pruned slot). Omit to retain all "
+            "images until compaction."
+        ),
+    )
+    attachment: SyntheticAgenticImageAttachment = Field(
+        default=SyntheticAgenticImageAttachment.USER_FOLLOWUP,
+        description=(
+            "Where synthesized images attach: 'user_followup' (portable default), 'tool' (warning: "
+            "role:'tool' image parts may be rejected with HTTP 400 by strict OpenAI/SGLang/vLLM Jinja "
+            "templates), or 'user'."
+        ),
+    )
+    tokens_per_image_patch_pixels: int = Field(
+        default=DEFAULT_IMAGE_PATCH_PIXELS,
+        ge=64,
+        description=(
+            "Pixels per visual token used when estimating image token counts for context compaction "
+            "and max_model_len validation (default 784 = 28x28 spatial-merge ViT patches, matching Qwen2.5-VL)."
+        ),
+    )
+    image_probability: float = Field(
+        default=1.0,
+        gt=0.0,
+        le=1.0,
+        description=(
+            "Probability of attaching screenshot(s) on each eligible step (0 < p <= 1; default 1.0 attaches "
+            "on every eligible step; lower values model occasional plot/figure inspection without invalidating "
+            "the prefix on every tool step)."
+        ),
+    )
+    pin_resolution_per_session: bool = Field(
+        default=True,
+        description=(
+            "When true (default), draw one (width, height) resolution per session from image.resolutions "
+            "so a single session stays on one device screen size rather than flipping resolutions mid-session."
+        ),
+    )
+    include_subagents: bool = Field(
+        default=False,
+        description=(
+            "When false (default), only root agent chains attach screenshots; spawned sub-agents remain "
+            "text-only unless set true."
+        ),
+    )
+
+    def max_image_tokens(self) -> int:
+        """Worst-case per-image visual token estimate across configured resolutions."""
+        res = self.image.resolutions
+        if res is None:
+            w, h = _DEFAULT_IMAGE_WH
+            return estimate_image_tokens(w, h, self.tokens_per_image_patch_pixels)
+        if isinstance(res, list):
+            weighted = [item.resolution for item in res if item.weight > 0]
+            candidates = weighted if weighted else [item.resolution for item in res]
+            if not candidates:
+                w, h = _DEFAULT_IMAGE_WH
+                return estimate_image_tokens(w, h, self.tokens_per_image_patch_pixels)
+            return max(estimate_image_tokens(*_resolution_wh(cand), self.tokens_per_image_patch_pixels) for cand in candidates)
+        w, h = _resolution_wh(res)
+        return estimate_image_tokens(w, h, self.tokens_per_image_patch_pixels)
+
+
 class SyntheticAgenticConfig(SessionReplayConfig):
     """Procedural multi-agent agentic session generation."""
 
@@ -618,6 +765,29 @@ class SyntheticAgenticConfig(SessionReplayConfig):
     input_tokens_per_turn: Union[Distribution, str] = Field(..., description="per-turn input tokens. At least 1.")
     output_tokens_per_turn: Union[Distribution, str] = Field(
         ..., description="per-turn output tokens (plain-text turns). At least 1."
+    )
+    tool_result_tokens: Optional[Union[Distribution, str]] = Field(
+        None,
+        description=(
+            "Target token size per tool-result observation, padded with domain-appropriate filler. "
+            "Omit to emit each theme's raw result template verbatim. At least 1."
+        ),
+    )
+    multimodal: Optional[SyntheticAgenticMultimodalConfig] = Field(
+        None,
+        description=(
+            "Attach deterministic synthetic screenshots/images to agentic turns and tool observations, "
+            "modeling vision-driven browser, desktop GUI, mobile, and multimodal research agents."
+        ),
+    )
+    attempts_per_session: int = Field(
+        1,
+        ge=1,
+        description=(
+            "Number of parallel independent attempt trajectories sharing the same initial system head "
+            "and task prompt inside each session graph (Best-of-N / pass@k / RL rollout groups). "
+            "Default 1 runs a single trajectory per session."
+        ),
     )
 
     # Structural/content shape: sensible defaults, override to shape the workload.
@@ -668,6 +838,15 @@ class SyntheticAgenticConfig(SessionReplayConfig):
             "for a deliberately head-less baseline."
         ),
     )
+    system_head_scope: SystemHeadScope = Field(
+        default=SystemHeadScope.SESSION,
+        description=(
+            "Scope across which sessions share a byte-identical system prompt head: 'session' "
+            "(default, seeded per session), 'theme' (byte-identical head and tool catalog across "
+            "all sessions sharing a theme, enabling cross-session KV prefix caching), or 'global' "
+            "(byte-identical head across all sessions regardless of theme)."
+        ),
+    )
     tool_loop_depth: Optional[Union[Distribution, str]] = Field(
         None,
         description=(
@@ -682,7 +861,14 @@ class SyntheticAgenticConfig(SessionReplayConfig):
         None, description="K children per spawn (fallback uniform 2-4). At least 0."
     )
     max_depth: int = Field(2, ge=0, description="Hard recursion terminator")
-    max_events_per_session: int = Field(64, gt=0, description="Self-limiting event budget")
+    max_events_per_session: int = Field(
+        64,
+        gt=0,
+        description=(
+            "Self-limiting event budget per session (when attempts_per_session > 1, the cap applies "
+            "independently to each attempt)."
+        ),
+    )
     tool_catalog_size_per_agent: Optional[Union[Distribution, str]] = Field(
         None, description="advertised tool-catalog size per agent (fallback fixed 8). At least 0."
     )
@@ -773,7 +959,9 @@ class SyntheticAgenticConfig(SessionReplayConfig):
     )
 
     # an expression string is checked when the config loads; sampling sites build their own Expression
-    @field_validator("input_tokens_per_turn", "output_tokens_per_turn", "turns_per_session", mode="after")
+    @field_validator(
+        "input_tokens_per_turn", "output_tokens_per_turn", "turns_per_session", "tool_result_tokens", mode="after"
+    )
     @classmethod
     def validate_positive_counts(cls, value: Optional[Union[Distribution, str]]) -> Optional[Union[Distribution, str]]:
         check_whole_number(value, 1)
@@ -857,8 +1045,6 @@ class SyntheticAgenticConfig(SessionReplayConfig):
         if self.max_model_len is None:
             return self
 
-        import math
-
         from inference_perf.utils.numeric.distribution import value_ceiling
 
         def _hi(dist: Optional[Union[Distribution, str]], fallback_fixed_mean: float) -> int:
@@ -895,34 +1081,50 @@ class SyntheticAgenticConfig(SessionReplayConfig):
 
         # A single agent turn runs a tool loop whose transcript GROWS each
         # iteration: iteration t re-injects the prior turn plus its output-call
-        # message and `par` tool results. The deepest step therefore carries the
-        # turn's input + k*(one output-call msg + par results). We size a tool
-        # result as ~one output turn (results echo the payload-sized call args;
-        # there is no separate tool-result-size knob), so the loop adds
-        # k*(out + par*out) on top of the turn's input.
-        per_turn_loop = in_hi + k_hi * (out_hi + par_hi * out_hi)
+        # message and `par` tool results. When tool_result_tokens is configured,
+        # use its ceiling for each tool result; otherwise keep the historical
+        # estimate of ~one output turn per result.
+        res_hi = _hi(self.tool_result_tokens, 0) if self.tool_result_tokens is not None else out_hi
+        per_turn_loop = in_hi + k_hi * (out_hi + par_hi * res_hi)
+
+        root_img_tokens = 0
+        sub_img_tokens = 0
+        root_eff_imgs = 0
+        max_res_tokens = 0
+        if self.multimodal is not None:
+            imgs_per_step = max(0, _hi(self.multimodal.image.count, 1))
+            max_res_tokens = self.multimodal.max_image_tokens()
+            if self.multimodal.attachment == SyntheticAgenticImageAttachment.USER:
+                root_raw_imgs = turns_hi * imgs_per_step
+                sub_raw_imgs = imgs_per_step if self.multimodal.include_subagents else 0
+            else:
+                root_raw_imgs = (1 + turns_hi * k_hi) * imgs_per_step
+                sub_raw_imgs = (1 + k_hi) * imgs_per_step if self.multimodal.include_subagents else 0
+            cap = self.multimodal.max_retained_images
+            root_eff_imgs = min(root_raw_imgs, cap) if cap is not None else root_raw_imgs
+            sub_eff_imgs = min(sub_raw_imgs, cap) if cap is not None else sub_raw_imgs
+            root_img_tokens = root_eff_imgs * max_res_tokens
+            sub_img_tokens = sub_eff_imgs * max_res_tokens
 
         # Peak A -- the ROOT's final turn: the whole accumulated transcript
-        # (every prior turn's input AND answer) plus this turn's own loop, then
-        # one more output to generate.
-        root_peak = head + catalog + turns_hi * per_turn_loop + out_hi
+        # (every prior turn's input AND answer) plus this turn's own loop,
+        # retained visual tokens (if multimodal), then one more output to generate.
+        root_peak = head + catalog + turns_hi * per_turn_loop + root_img_tokens + out_hi
         # Peak B -- a SUB-AGENT's single request: one input turn + its full tool
-        # loop + one output (no user turns of its own). Today sub-agents share
-        # the root's depth/catalog knobs, so root_peak >= sub_peak whenever
-        # turns_hi >= 1; the max() keeps the check correct if sub-agents ever
-        # get independent depth/catalog knobs.
-        sub_peak = head + catalog + per_turn_loop + out_hi
+        # loop + retained visual tokens (if include_subagents) + one output.
+        sub_peak = head + catalog + per_turn_loop + sub_img_tokens + out_hi
         projected = max(root_peak, sub_peak)
 
         if projected > self.max_model_len:
+            img_breakdown = f" + images({root_eff_imgs} x {max_res_tokens}={root_img_tokens})" if root_img_tokens > 0 else ""
             raise ValueError(
                 f"max_model_len ({self.max_model_len}) is too small for this configuration: "
                 f"the peak request is ~{projected} tokens and would overrun the model's context "
                 f"window (prompt + generated output). Breakdown: system_head({head}) + "
                 f"tool_catalog({_hi(self.tool_catalog_size_per_agent, 8)} tools x{CATALOG_TOKENS_PER_TOOL}"
-                f"={catalog}) + turns({turns_hi}) x per_turn_loop({per_turn_loop}) + output({out_hi}), "
+                f"={catalog}) + turns({turns_hi}) x per_turn_loop({per_turn_loop}){img_breakdown} + output({out_hi}), "
                 f"where per_turn_loop = input({in_hi}) + tool_loop_depth({k_hi}) x "
-                f"(output({out_hi}) + parallel({par_hi}) x output). Reduce input/output/catalog/turns/"
-                f"tool_loop_depth, or raise max_model_len."
+                f"(output({out_hi}) + parallel({par_hi}) x tool_result({res_hi})). Reduce input/output/catalog/turns/"
+                f"tool_loop_depth/multimodal images, or raise max_model_len."
             )
         return self

@@ -21,18 +21,31 @@ Python's salted `hash()` entirely and derive all randomness from `numpy`
 `Generator` instances seeded from stable, path-derived integers.
 """
 
+import base64
 import hashlib
+import io
 import json
 import logging
 import string
+import struct
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from PIL import Image as PILImage
 
+from inference_perf.apis.image_parts import is_image_part, split_data_url
 from inference_perf.config import APIConfig, DataConfig
-from inference_perf.config.datagen.replay import SyntheticAgenticConfig
+from inference_perf.config.datagen.replay import (
+    DEFAULT_IMAGE_PATCH_PIXELS,
+    SyntheticAgenticConfig,
+    SyntheticAgenticImageAttachment,
+    SyntheticAgenticMultimodalConfig,
+    SystemHeadScope,
+    estimate_image_tokens,
+)
 from inference_perf.config.common import Distribution
+from inference_perf.datagen.multimodal_sampling import sample_image_resolution
 from inference_perf.datagen.replay.replay_graph_session_datagen import ReplayGraphSessionGeneratorBase, ReplaySession
 from inference_perf.datagen.replay.otel_trace_to_replay_graph import tag_user_facing_events
 from inference_perf.datagen.replay.replay_graph_types import GraphCall, GraphEvent, InputSegment, ReplayGraph
@@ -43,6 +56,8 @@ from inference_perf.datagen.synthetic_agentic.synthetic_themes import (
     Theme,
     load_theme,
 )
+from inference_perf.mediagen.synthesis import generate_jpeg_bytes, generate_png_bytes
+from inference_perf.payloads import ImageRepresentation
 from inference_perf.utils.custom_tokenizer import CustomTokenizer
 from inference_perf.utils.numeric.distribution.utils import sample_values
 
@@ -52,6 +67,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _stable_seed(*parts: object) -> int:
+    """Derive a deterministic 64-bit integer seed from arbitrary stringifiable parts."""
+    joined = ":".join(str(p) for p in parts)
+    digest = hashlib.blake2b(joined.encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "big")
+
+
 def session_seed(base_seed: int, session_index: int) -> int:
     """Derive a stable per-session seed from a base seed and session index.
 
@@ -59,8 +81,7 @@ def session_seed(base_seed: int, session_index: int) -> int:
     which is salted per-process (via PYTHONHASHSEED) and would break
     reproducibility across processes.
     """
-    digest = hashlib.blake2b(f"{base_seed}:{session_index}".encode(), digest_size=8).digest()
-    return int.from_bytes(digest, "big")
+    return _stable_seed(base_seed, session_index)
 
 
 def child_rng(parent_seed: int, *path: int) -> np.random.Generator:
@@ -132,22 +153,162 @@ def _tool_call_max_tokens(tokenizer: CustomTokenizer, calls: List[Dict[str, Any]
     return int(tokenizer.count_tokens(json.dumps(calls))) + TOOL_CALL_MARGIN
 
 
-def _accumulated_wire_tokens(
-    tokenizer: CustomTokenizer, transcript_msgs: List[Dict[str, Any]], tool_defs: List[Dict[str, Any]]
-) -> int:
-    """Approximate the prefill a round's principal would send: accumulated message
-    content + the advertised tool catalog.
+_SCREENSHOT_OBSERVATION_HEADER = "Updated screen observation after tool execution:"
+_DEFAULT_VISUAL_WH: Tuple[int, int] = (512, 512)
 
-    Used by context compaction to decide -- BEFORE building a round -- whether the
-    grown transcript has crossed the trigger. `transcript_msgs` is the prior
-    principal's full input placeholder, so its content already includes every prior
-    turn AND every prior (budgeted) assistant output folded in. The tool catalog is
-    added because the server prefills it too and it dominates a large catalog (the
-    same catalog the client-side prompt_tokens count omits). Deterministic: a pure
-    function of the inputs."""
-    content = "\n".join(str(m.get("content") or "") for m in transcript_msgs)
-    catalog = int(tokenizer.count_tokens(json.dumps(tool_defs))) if tool_defs else 0
-    return int(tokenizer.count_tokens(content)) + catalog
+
+def _count_tokens_unbounded(tokenizer: CustomTokenizer, text: str) -> int:
+    """Count tokens without model_max_length clipping, with fallback for lightweight test doubles."""
+    if text == "":
+        return 0
+    count_unbounded = getattr(tokenizer, "count_tokens_unbounded", None)
+    if callable(count_unbounded):
+        return int(count_unbounded(text, add_special_tokens=False))
+    return int(tokenizer.count_tokens(text, add_special_tokens=False))
+
+
+def _image_dimensions_from_part(
+    part: Mapping[str, object],
+    image_dims: Optional[Mapping[str, Tuple[int, int]]] = None,
+) -> Tuple[int, int]:
+    """Resolve ``(width, height)`` for an OpenAI ``image_url`` part from cache or decoded image header."""
+    image_url = part.get("image_url")
+    url = image_url.get("url") if isinstance(image_url, Mapping) else image_url
+    if isinstance(url, str):
+        if image_dims is not None and url in image_dims:
+            return image_dims[url]
+        parsed = split_data_url(url)
+        if parsed is not None:
+            try:
+                raw = base64.b64decode(parsed[1])
+                if raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) >= 24:
+                    w, h = struct.unpack(">II", raw[16:24])
+                    return int(w), int(h)
+                with PILImage.open(io.BytesIO(raw)) as img:
+                    w, h = img.size
+                    return int(w), int(h)
+            except Exception:
+                pass
+    return _DEFAULT_VISUAL_WH
+
+
+def _message_text_and_images(msg: Mapping[str, object]) -> Tuple[str, List[Mapping[str, object]]]:
+    """Extract concatenated text (including assistant tool_calls) and image parts from a message dict."""
+    texts: List[str] = []
+    images: List[Mapping[str, object]] = []
+    raw = msg.get("content")
+    if isinstance(raw, list):
+        for part in raw:
+            if isinstance(part, Mapping):
+                if is_image_part(part):
+                    images.append(part)
+                elif part.get("type") == "text":
+                    texts.append(str(part.get("text") or ""))
+            else:
+                texts.append(str(part))
+    elif raw is not None:
+        texts.append(str(raw))
+    tool_calls = msg.get("tool_calls")
+    if isinstance(tool_calls, list) and tool_calls:
+        texts.append(json.dumps(tool_calls))
+    return "\n".join(t for t in texts if t), images
+
+
+def _extract_image_parts(messages: Sequence[Mapping[str, object]]) -> List[Dict[str, object]]:
+    """Collect copies of all image parts present across ``messages`` in order."""
+    out: List[Dict[str, object]] = []
+    for msg in messages:
+        content = msg.get("content")
+        if isinstance(content, list):
+            for part in content:
+                if isinstance(part, Mapping) and is_image_part(part):
+                    out.append(dict(part))
+    return out
+
+
+def _accumulated_wire_tokens(
+    tokenizer: CustomTokenizer,
+    transcript_msgs: Sequence[Mapping[str, object]],
+    tool_defs: Sequence[Mapping[str, object]],
+    multimodal_cfg: Optional[SyntheticAgenticMultimodalConfig] = None,
+    image_dims: Optional[Mapping[str, Tuple[int, int]]] = None,
+) -> int:
+    """Approximate the prefill a call would send: accumulated message content + tool catalog + retained visual tokens.
+
+    Used by context compaction (both between rounds and mid-loop) to decide
+    whether the grown transcript has crossed the trigger. Uses non-truncating
+    token counting so tokenizers with 32k ``model_max_length`` do not clip
+    prompt totals below higher triggers. When ``multimodal_cfg.max_retained_images``
+    is set, only at most the newest ``max_retained_images`` images count toward
+    the live visual token budget (mirroring runtime image retention).
+    Deterministic: a pure function of the inputs."""
+    text_parts: List[str] = []
+    img_parts: List[Mapping[str, object]] = []
+    for m in transcript_msgs:
+        text, imgs = _message_text_and_images(m)
+        if text:
+            text_parts.append(text)
+        img_parts.extend(imgs)
+    if multimodal_cfg is not None and multimodal_cfg.max_retained_images is not None:
+        img_parts = img_parts[-multimodal_cfg.max_retained_images :]
+    pixels_per_token = (
+        multimodal_cfg.tokens_per_image_patch_pixels if multimodal_cfg is not None else DEFAULT_IMAGE_PATCH_PIXELS
+    )
+    visual_tokens = sum(
+        estimate_image_tokens(*_image_dimensions_from_part(part, image_dims), pixels_per_token) for part in img_parts
+    )
+    content = "\n".join(text_parts)
+    catalog = _count_tokens_unbounded(tokenizer, json.dumps(tool_defs)) if tool_defs else 0
+    content_tokens = _count_tokens_unbounded(tokenizer, content) if content else 0
+    return content_tokens + catalog + visual_tokens
+
+
+def _should_attach_image(mm_cfg: SyntheticAgenticMultimodalConfig, rng: np.random.Generator) -> bool:
+    """Deterministic Bernoulli gate for attaching screenshot(s) on an eligible step."""
+    if mm_cfg.image_probability >= 1.0:
+        return True
+    return float(rng.random()) < mm_cfg.image_probability
+
+
+def _synthesize_agentic_images(
+    mm_cfg: SyntheticAgenticMultimodalConfig,
+    rng: np.random.Generator,
+    pinned_resolution: Optional[Tuple[int, int]] = None,
+    image_dims: Optional[Dict[str, Tuple[int, int]]] = None,
+) -> List[Dict[str, object]]:
+    """Generate deterministic OpenAI `image_url` content parts for one agentic step."""
+    img_cfg = mm_cfg.image
+    count = int(sample_values(img_cfg.count, 1, rng, integer=True)[0]) if img_cfg.count is not None else 1
+    parts: List[Dict[str, object]] = []
+    for _ in range(max(0, count)):
+        width, height = pinned_resolution if pinned_resolution is not None else sample_image_resolution(img_cfg, rng)
+        if img_cfg.representation == ImageRepresentation.JPEG:
+            raw_bytes = generate_jpeg_bytes(width, height, rng)
+            mime = "image/jpeg"
+        else:
+            raw_bytes = generate_png_bytes(width, height, rng)
+            mime = "image/png"
+        encoded = base64.b64encode(raw_bytes).decode("ascii")
+        url = f"data:{mime};base64,{encoded}"
+        if image_dims is not None:
+            image_dims[url] = (width, height)
+        parts.append({"type": "image_url", "image_url": {"url": url}})
+    return parts
+
+
+def _append_image_parts(msg: Mapping[str, object], img_parts: Sequence[Mapping[str, object]]) -> Dict[str, object]:
+    """Return a copy of `msg` with `img_parts` attached as OpenAI multimodal content parts."""
+    if not img_parts:
+        return dict(msg)
+    out = dict(msg)
+    existing = out.get("content")
+    if isinstance(existing, list):
+        parts: List[object] = list(existing)
+    else:
+        parts = [{"type": "text", "text": str(existing or "")}]
+    parts.extend(dict(p) for p in img_parts)
+    out["content"] = parts
+    return out
 
 
 # Shakespeare corpus shipped with the repo; same file/location convention
@@ -1284,6 +1445,13 @@ def build_graph_for_session(
     events: Dict[str, GraphEvent] = {}
     root_ids: List[str] = []
     budget = cfg.max_events_per_session
+    mm_cfg = cfg.multimodal
+    image_dims: Dict[str, Tuple[int, int]] = {}
+    pinned_resolution: Optional[Tuple[int, int]] = (
+        sample_image_resolution(mm_cfg.image, child_rng(seed, 54))
+        if (mm_cfg is not None and mm_cfg.pin_resolution_per_session)
+        else None
+    )
 
     def _fits(n: int, reserved: int) -> bool:
         """Can `n` more events be emitted without eating what an ancestor still owes?
@@ -1311,7 +1479,13 @@ def build_graph_for_session(
     payload_pool = theme_payload_words(theme, seed, (68,))
 
     n_rounds = sample_int(cfg.turns_per_session, child_rng(seed, 0), cfg.turns_per_session)
-    tool_defs_n = sample_int(cfg.tool_catalog_size_per_agent, child_rng(seed, 1), _FB_TOOL_DEFS)
+    theme_head_seed = _stable_seed(cfg.seed, "theme_head", theme.name)
+    global_head_seed = _stable_seed(cfg.seed, "global_head")
+    theme_head_filler_pool = (
+        theme_filler_words(theme, theme_head_seed, (60,)) if cfg.system_head_scope == SystemHeadScope.THEME else None
+    )
+    tool_defs_rng = child_rng(seed, 1) if cfg.system_head_scope == SystemHeadScope.SESSION else child_rng(theme_head_seed, 1)
+    tool_defs_n = sample_int(cfg.tool_catalog_size_per_agent, tool_defs_rng, _FB_TOOL_DEFS)
     # tool_catalog_size_per_agent=0 is the bare non-agentic / plain-chat
     # baseline — NO tools advertised at all. Floor at 0 (not 1) so that value
     # flows through to an empty catalog; `_tool_definitions(theme, 0)` returns [].
@@ -1326,6 +1500,16 @@ def build_graph_for_session(
         fanout_tool_defs = tool_defs
     else:
         fanout_tool_defs = [*tool_defs, DISPATCH_AGENT_TOOL_DEF]
+
+    compaction = cfg.context_compaction
+    compaction_trigger: Optional[int] = (
+        sample_int(compaction.trigger_tokens, child_rng(seed, 64), compaction.trigger_tokens)
+        if compaction is not None
+        else None
+    )
+    compaction_target: Optional[int] = (
+        sample_int(compaction.target_tokens, child_rng(seed, 65), compaction.target_tokens) if compaction is not None else None
+    )
 
     # The system head is built PER AGENT (see _system_head below): a real,
     # role-appropriate system prompt (root vs sub-agent) is drawn per agent and
@@ -1345,6 +1529,7 @@ def build_graph_for_session(
         defs: Optional[List[Dict[str, Any]]] = None,
         expected_output: str = "",
         expected_output_tokens: int = 0,
+        session_id_suffix: Optional[str] = None,
     ) -> None:
         events[event_id] = GraphEvent(
             event_id=event_id,
@@ -1362,6 +1547,8 @@ def build_graph_for_session(
                 expected_output_is_tool_call=is_tool_call,
                 expected_output_tool_names=tool_names,
                 attributes=None,
+                session_id_suffix=session_id_suffix,
+                max_retained_images=mm_cfg.max_retained_images if mm_cfg is not None else None,
             ),
             predecessor_event_ids=preds,
             predecessor_dependency_types=dep_types,
@@ -1370,25 +1557,34 @@ def build_graph_for_session(
             t_end_ms=0,
         )
 
-    def _system_head(is_root: bool, agent_seed_path: Tuple[Any, ...]) -> Optional[Dict[str, Any]]:
+    def _system_head(is_root: bool, agent_seed_path: Tuple[int, ...]) -> Optional[Dict[str, Any]]:
         # Build this agent's system head: a real, role-appropriate system prompt
         # (root orchestrator vs spawned worker) fitted to shared_system_prompt_len.
-        # The root uses the theme's own system_prompt when it declares one.
-        # None when the head length is 0 (head-less baseline). The pick is seeded
-        # on the agent's own path (+ reserved sub-index 2, the former head path) so
-        # it is deterministic per agent and byte-identical per (config, seed), while
-        # different agents/roles get different heads. Each call returns a fresh dict
-        # (every event owns a DISTINCT message dict; the head rides each agent's
-        # FIRST call, and events must never alias a shared dict).
+        # Under system_head_scope=session (default), seeding is per-session/per-agent;
+        # under 'theme', all sessions of the same theme share a byte-identical head;
+        # under 'global', all sessions share a byte-identical head regardless of theme.
+        # Each call returns a fresh dict (events must never alias a shared dict).
         if cfg.shared_system_prompt_len <= 0:
             return None
+        if cfg.system_head_scope == SystemHeadScope.THEME:
+            head_rng = child_rng(theme_head_seed, 0 if is_root else 1, 2)
+            head_pool = theme_head_filler_pool
+            head_theme_prompt: Optional[str] = theme.system_prompt
+        elif cfg.system_head_scope == SystemHeadScope.GLOBAL:
+            head_rng = child_rng(global_head_seed, 0 if is_root else 1, 2)
+            head_pool = None
+            head_theme_prompt = None
+        else:
+            head_rng = child_rng(seed, *agent_seed_path, 2)
+            head_pool = filler_pool
+            head_theme_prompt = theme.system_prompt
         content = _render_system_head(
             tokenizer,
             cfg.shared_system_prompt_len,
             is_root=is_root,
-            rng=child_rng(seed, *agent_seed_path, 2),
-            word_pool=filler_pool,
-            theme_prompt=theme.system_prompt,
+            rng=head_rng,
+            word_pool=head_pool,
+            theme_prompt=head_theme_prompt,
         )
         return {"role": "system", "content": content}
 
@@ -1398,7 +1594,7 @@ def build_graph_for_session(
     # tool loop and its answer) as growing context.
     root_terminal_meta: Dict[str, Any] = {}
 
-    def _answer_text(agent_seed_path: Tuple[Any, ...]) -> Tuple[str, int]:
+    def _answer_text(agent_seed_path: Tuple[int, ...]) -> Tuple[str, int]:
         """Render the agent's terminal answer text + its sampled token size.
 
         Draws the size from sub-seed (…, 4) and the filler from (…, 5), off the
@@ -1408,7 +1604,7 @@ def build_graph_for_session(
         ans = fit_filler(tokenizer, out_tokens, "Summary:", rng=child_rng(seed, *agent_seed_path, 5), word_pool=filler_pool)
         return ans, out_tokens
 
-    def _ack_text(agent_seed_path: Tuple[Any, ...], c: int) -> Tuple[str, int]:
+    def _ack_text(agent_seed_path: Tuple[int, ...], c: int) -> Tuple[str, int]:
         """Render a non-terminal async-notification ack + its sampled token size.
 
         A notification that still leaves sub-agent reports outstanding cannot be
@@ -1439,10 +1635,13 @@ def build_graph_for_session(
         dep_types: Dict[str, str],
         principal_wait: int,
         is_root: bool,
-        agent_seed_path: Tuple[Any, ...],
+        agent_seed_path: Tuple[int, ...],
         reserved: int = 0,
         principal_segments: Optional[List[InputSegment]] = None,
         pinned: Optional[Dict[str, str]] = None,
+        presized_user_msg: bool = False,
+        override_head: Optional[Dict[str, object]] = None,
+        session_id_suffix: Optional[str] = None,
     ) -> Optional[str]:
         """Build ONE agent's execution and return its TERMINAL event id.
 
@@ -1483,23 +1682,34 @@ def build_graph_for_session(
         # user-role objective) is padded; the system head (if any) is untouched.
         principal_id = f"{agent_prefix}:principal"
         sized_task_msgs = list(task_msgs)
-        if sized_task_msgs and sized_task_msgs[-1].get("role") == "user":
+        if not presized_user_msg and sized_task_msgs and sized_task_msgs[-1].get("role") == "user":
             in_tokens = sample_int(cfg.input_tokens_per_turn, child_rng(seed, *agent_seed_path, 50), cfg.input_tokens_per_turn)
             last = dict(sized_task_msgs[-1])
             last["content"] = fit_filler(
                 tokenizer, in_tokens, last.get("content", ""), rng=child_rng(seed, *agent_seed_path, 51), word_pool=filler_pool
             )
+            if mm_cfg is not None and (is_root or mm_cfg.include_subagents):
+                attach_here = principal_segments is None or mm_cfg.attachment == SyntheticAgenticImageAttachment.USER
+                if attach_here and _should_attach_image(mm_cfg, child_rng(seed, *agent_seed_path, 55)):
+                    root_imgs = _synthesize_agentic_images(
+                        mm_cfg,
+                        child_rng(seed, *agent_seed_path, 52),
+                        pinned_resolution=pinned_resolution,
+                        image_dims=image_dims,
+                    )
+                    if root_imgs:
+                        last = _append_image_parts(last, root_imgs)
             sized_task_msgs[-1] = last
         if principal_segments is not None:
             # Context-growth path: `task_msgs` is the FULL growing transcript
             # (already includes the system head as its first message, so the shared
             # segment — which sources the prior round's principal INPUT — covers it).
-            # We must NOT prepend the head again here or it would double and break
-            # the segment cursor math (sum(message_count) == len(principal_msgs)).
+            # Segments stay cleanly append-only at compile time; any sliding-window
+            # max_retained_images cap is applied at runtime after live output substitution.
             principal_msgs = sized_task_msgs
-            principal_segs: List[InputSegment] = principal_segments
+            principal_segs = principal_segments
         else:
-            head = _system_head(is_root, agent_seed_path)
+            head = dict(override_head) if override_head is not None else _system_head(is_root, agent_seed_path)
             principal_msgs = ([head] if head else []) + sized_task_msgs
             principal_segs = []
 
@@ -1574,8 +1784,68 @@ def build_graph_for_session(
                 # substitution).
                 result_pinned = {**(pinned or {}), **{k: str(v) for k, v in arg_obj.items()}}
                 result = _render_tool_result(theme, call_name, seed, (*agent_seed_path, t, 9, j), pinned=result_pinned)
+                if cfg.tool_result_tokens is not None:
+                    target_res = sample_int(
+                        cfg.tool_result_tokens, child_rng(seed, *agent_seed_path, t, 32, j), cfg.tool_result_tokens
+                    )
+                    result = fit_filler(
+                        tokenizer,
+                        target_res,
+                        result,
+                        rng=child_rng(seed, *agent_seed_path, t, 33, j),
+                        word_pool=filler_pool,
+                    )
                 results.append({"role": "tool", "tool_call_id": tc_id, "content": result})
+            if (
+                mm_cfg is not None
+                and (is_root or mm_cfg.include_subagents)
+                and mm_cfg.attachment != SyntheticAgenticImageAttachment.USER
+                and _should_attach_image(mm_cfg, child_rng(seed, *agent_seed_path, t, 55))
+            ):
+                step_imgs = _synthesize_agentic_images(
+                    mm_cfg,
+                    child_rng(seed, *agent_seed_path, t, 53),
+                    pinned_resolution=pinned_resolution,
+                    image_dims=image_dims,
+                )
+                if step_imgs:
+                    if mm_cfg.attachment == SyntheticAgenticImageAttachment.TOOL and results:
+                        results[-1] = _append_image_parts(results[-1], step_imgs)
+                    elif mm_cfg.attachment == SyntheticAgenticImageAttachment.USER_FOLLOWUP:
+                        results.append(
+                            {
+                                "role": "user",
+                                "content": [{"type": "text", "text": _SCREENSHOT_OBSERVATION_HEADER}, *step_imgs],
+                            }
+                        )
             return calls, results, names
+
+        def _compact_step_messages(
+            current_msgs: Sequence[Mapping[str, object]],
+            step_seed_path: Tuple[int, ...],
+            continuation_text: str,
+            step_results: Sequence[Mapping[str, object]],
+        ) -> List[Dict[str, object]]:
+            assert compaction_target is not None
+            recap = _render_compaction_summary(theme, tool_defs, child_rng(seed, *step_seed_path, 68), pinned=pinned)
+            summary_fixed = f"Summary of prior context: {recap}" if recap else "Summary of prior context:"
+            summary = fit_filler(
+                tokenizer,
+                compaction_target,
+                summary_fixed,
+                rng=child_rng(seed, *step_seed_path, 66),
+                word_pool=filler_pool,
+            )
+            compacted_user: Dict[str, object] = {"role": "user", "content": f"{summary}\n{continuation_text}"}
+            step_images = _extract_image_parts(step_results)
+            if step_images:
+                compacted_user = _append_image_parts(compacted_user, step_images)
+            if current_msgs and current_msgs[0].get("role") == "system":
+                compact_head: Optional[Dict[str, object]] = dict(current_msgs[0])
+            else:
+                head_msg = _system_head(is_root, agent_seed_path)
+                compact_head = dict(head_msg) if head_msg is not None else None
+            return ([compact_head] if compact_head is not None else []) + [compacted_user]
 
         # The principal's OUTPUT: the first tool call (turn 0) if the loop runs,
         # else the plain answer. If it will spawn but has no tool-loop steps, the
@@ -1595,6 +1865,7 @@ def build_graph_for_session(
                 True,
                 first_names,
                 expected_output_tokens=_tool_call_max_tokens(tokenizer, first_calls),
+                session_id_suffix=session_id_suffix,
             )
         else:
             ans_text, ans_tokens = _answer_text(agent_seed_path) if principal_is_terminal else ("", 0)
@@ -1641,8 +1912,9 @@ def build_graph_for_session(
                 None,
                 expected_output=ans_text,
                 expected_output_tokens=ans_tokens,
+                session_id_suffix=session_id_suffix,
             )
-        if is_root and not root_ids:
+        if is_root and not preds:
             root_ids.append(principal_id)
 
         # Per-agent accumulation cursor. `prev` tracks the immediately-prior
@@ -1694,12 +1966,31 @@ def build_graph_for_session(
             # emitted calls (same ids as `results`), so exactly these calls are
             # matched by exactly these results.
             output_placeholder = {"role": "assistant", "tool_calls": [dict(c) for c in prev_out_calls]}
-            turn_msgs = [*prev_msgs, output_placeholder, *results]
-            turn_segs = [
-                InputSegment(type="shared", message_count=prev_input_len, token_count=0, source_event_id=prev_id),
-                InputSegment(type="output", message_count=1, token_count=0, source_event_id=prev_id),
-                InputSegment(type="unique", message_count=len(results), token_count=0, source_event_id=None),
-            ]
+            candidate_msgs = [*prev_msgs, output_placeholder, *results]
+            should_compact_step = (
+                compaction_trigger is not None
+                and _accumulated_wire_tokens(
+                    tokenizer, candidate_msgs, tool_defs, multimodal_cfg=mm_cfg, image_dims=image_dims
+                )
+                >= compaction_trigger
+            )
+            if should_compact_step:
+                # Mid-loop compaction: emit a fresh prompt starting from [system_head, user(summary + continuation)]
+                # with NO shared/output segment back to prev_id, while preserving the causal predecessor edge + wait_ms.
+                turn_msgs = _compact_step_messages(
+                    prev_msgs,
+                    (*agent_seed_path, t),
+                    "Continue from the compacted context above using the latest tool results.",
+                    results,
+                )
+                turn_segs: List[InputSegment] = []
+            else:
+                turn_msgs = candidate_msgs
+                turn_segs = [
+                    InputSegment(type="shared", message_count=prev_input_len, token_count=0, source_event_id=prev_id),
+                    InputSegment(type="output", message_count=1, token_count=0, source_event_id=prev_id),
+                    InputSegment(type="unique", message_count=len(results), token_count=0, source_event_id=None),
+                ]
             turn_id = f"{agent_prefix}:t{t}"
             tool_latency = cfg.tool_call_latency_sec or _FB_TOOL_LATENCY
             turn_wait = int(sample_values(tool_latency, 1, child_rng(seed, *agent_seed_path, t, 3), integer=False)[0] * 1000)
@@ -1719,20 +2010,22 @@ def build_graph_for_session(
                 # (its answer goes to the user). The nudge is part of this terminal turn's
                 # transcript, so the next round carries it forward like any other message.
                 directive = SUBAGENT_REPORT_DIRECTIVE if not is_root else ROOT_ANSWER_DIRECTIVE
-                nudge = {"role": "user", "content": directive}
+                nudge: Dict[str, object] = {"role": "user", "content": directive}
                 turn_msgs = [*turn_msgs, nudge]
                 # The nudge is one more fresh message, so extend the trailing `unique`
-                # segment by 1 to keep sum(message_count) == len(turn_msgs).
-                last_seg = turn_segs[-1]
-                turn_segs = [
-                    *turn_segs[:-1],
-                    InputSegment(
-                        type="unique",
-                        message_count=last_seg.message_count + 1,
-                        token_count=last_seg.token_count,
-                        source_event_id=last_seg.source_event_id,
-                    ),
-                ]
+                # segment by 1 to keep sum(message_count) == len(turn_msgs). On a
+                # mid-loop compacted step, turn_segs is empty (no shared prefix).
+                if turn_segs:
+                    last_seg = turn_segs[-1]
+                    turn_segs = [
+                        *turn_segs[:-1],
+                        InputSegment(
+                            type="unique",
+                            message_count=last_seg.message_count + 1,
+                            token_count=last_seg.token_count,
+                            source_event_id=last_seg.source_event_id,
+                        ),
+                    ]
                 _emit(
                     turn_id,
                     turn_msgs,
@@ -1744,6 +2037,7 @@ def build_graph_for_session(
                     None,
                     expected_output=ans_text,
                     expected_output_tokens=ans_tokens,
+                    session_id_suffix=session_id_suffix,
                 )
                 next_out_calls: List[Dict[str, Any]] = []
                 next_out_results: List[Dict[str, Any]] = []
@@ -1763,6 +2057,7 @@ def build_graph_for_session(
                     True,
                     next_names,
                     expected_output_tokens=_tool_call_max_tokens(tokenizer, next_calls),
+                    session_id_suffix=session_id_suffix,
                 )
                 next_out_calls = next_calls
             prev_id = turn_id
@@ -1829,7 +2124,7 @@ def build_graph_for_session(
                 # say "synthesize their findings": synthesis is requested
                 # once, at the point it is actually due: the LAST notification appends
                 # ROOT_ANSWER_DIRECTIVE / SUBAGENT_REPORT_DIRECTIVE.
-                spawn_ctx = {
+                spawn_ctx: Dict[str, object] = {
                     "role": "user",
                     "content": (
                         f"Delegate this work to {K} sub-agent(s). Their reports will arrive one at a "
@@ -1849,12 +2144,35 @@ def build_graph_for_session(
                 if prev_out_calls:
                     spawn_results = prev_out_results
                     spawn_output_placeholder = {"role": "assistant", "tool_calls": [dict(c) for c in prev_out_calls]}
-                    spawn_msgs = [*prev_msgs, spawn_output_placeholder, *spawn_results, spawn_ctx]
-                    spawn_segs = [
-                        InputSegment(type="shared", message_count=prev_input_len, token_count=0, source_event_id=prev_id),
-                        InputSegment(type="output", message_count=1, token_count=0, source_event_id=prev_id),
-                        InputSegment(type="unique", message_count=len(spawn_results) + 1, token_count=0, source_event_id=None),
-                    ]
+                    candidate_spawn_msgs = [*prev_msgs, spawn_output_placeholder, *spawn_results, spawn_ctx]
+                    should_compact_spawn = (
+                        compaction_trigger is not None
+                        and _accumulated_wire_tokens(
+                            tokenizer,
+                            candidate_spawn_msgs,
+                            fanout_tool_defs,
+                            multimodal_cfg=mm_cfg,
+                            image_dims=image_dims,
+                        )
+                        >= compaction_trigger
+                    )
+                    if should_compact_spawn:
+                        spawn_msgs = _compact_step_messages(
+                            prev_msgs,
+                            (*agent_seed_path, k),
+                            str(spawn_ctx["content"]),
+                            spawn_results,
+                        )
+                        spawn_segs: List[InputSegment] = []
+                    else:
+                        spawn_msgs = candidate_spawn_msgs
+                        spawn_segs = [
+                            InputSegment(type="shared", message_count=prev_input_len, token_count=0, source_event_id=prev_id),
+                            InputSegment(type="output", message_count=1, token_count=0, source_event_id=prev_id),
+                            InputSegment(
+                                type="unique", message_count=len(spawn_results) + 1, token_count=0, source_event_id=None
+                            ),
+                        ]
                 else:
                     spawn_msgs = [*prev_msgs, spawn_ctx]
                     spawn_segs = [
@@ -1885,6 +2203,7 @@ def build_graph_for_session(
                     [DISPATCH_AGENT_NAME] * K,
                     defs=fanout_tool_defs,
                     expected_output_tokens=_tool_call_max_tokens(tokenizer, dispatch_calls),
+                    session_id_suffix=session_id_suffix,
                 )
                 child_terminals: List[str] = []
                 # Reserve this agent's own (K + 1) tail (dispatch_ack + K notifications)
@@ -1897,10 +2216,12 @@ def build_graph_for_session(
                     child_reserved = reserved + (K + 1) + (K - c - 1) * _MIN_AGENT_COST
                     if not _fits(_MIN_AGENT_COST, child_reserved):
                         break
-                    child_prefix = f"{agent_prefix}:d{depth + 1}:sub{c}"
+                    child_depth = depth + 1
+                    child_prefix = f"{agent_prefix}:d{child_depth}:sub{c}"
+                    child_suffix = f"{session_id_suffix or ''}::sa:d{child_depth}:sub{c}"
                     child_task = [{"role": "user", "content": child_objs[c]}]
                     child_terminal = _build_agent(
-                        depth + 1,
+                        child_depth,
                         child_prefix,
                         child_task,
                         [spawn_id],
@@ -1910,6 +2231,7 @@ def build_graph_for_session(
                         (*agent_seed_path, 200 + c),
                         reserved=child_reserved,
                         pinned=pinned,  # child's own turns stay on the parent's subject
+                        session_id_suffix=child_suffix,
                     )
                     if child_terminal is None:
                         break
@@ -1970,6 +2292,7 @@ def build_graph_for_session(
                         defs=fanout_tool_defs,
                         expected_output=dispatch_ack_text,
                         expected_output_tokens=dispatch_ack_tokens,
+                        session_id_suffix=session_id_suffix,
                     )
 
                     # (2) K notification events, one per child report, chained after the
@@ -2044,6 +2367,7 @@ def build_graph_for_session(
                             defs=fanout_tool_defs,
                             expected_output=expected_output,
                             expected_output_tokens=expected_output_tokens,
+                            session_id_suffix=session_id_suffix,
                         )
                         notify_ids.append(notif_id)
                         notify_prev_id = notif_id
@@ -2087,6 +2411,7 @@ def build_graph_for_session(
                 defs=term_ev.call.tool_definitions,
                 expected_output=ans_text,
                 expected_output_tokens=ans_tokens,
+                session_id_suffix=term_ev.call.session_id_suffix,
             )
 
         if is_root:
@@ -2101,177 +2426,160 @@ def build_graph_for_session(
 
         return prev_id
 
-    prev_answer_id: Optional[str] = None
-    # The running conversation transcript used to build a round's growing context.
-    # After each round it becomes the placeholder prefix the next round's `shared`
-    # segment covers; the shared segment re-injects the LIVE version at replay, so
-    # the placeholder only needs to be coherent, deterministic, and the right length.
-    transcript: List[Dict[str, Any]] = []
+    def _run_rounds_for_trajectory(
+        traj_prefix: str,
+        seed_prefix: Tuple[int, ...],
+        shared_round0_head: Optional[Dict[str, object]] = None,
+        shared_round0_user_msg: Optional[Dict[str, object]] = None,
+        shared_pinned: Optional[Dict[str, str]] = None,
+        session_id_suffix: Optional[str] = None,
+    ) -> None:
+        prev_answer_id: Optional[str] = None
+        transcript: List[Dict[str, Any]] = []
+        root_terminal_meta.clear()
 
-    # Context compaction: sample the per-session trigger/target ONCE (so a
-    # whole session shares one compaction budget; different sessions differ). Fresh
-    # seed sub-paths (64)/(65) — do not collide with the primary pin (62), focus pin
-    # (63), or any per-round draw. None trigger => compaction is entirely inert and
-    # the graph is byte-identical to a no-compaction build.
-    compaction = cfg.context_compaction
-    compaction_trigger: Optional[int] = (
-        sample_int(compaction.trigger_tokens, child_rng(seed, 64), compaction.trigger_tokens)
-        if compaction is not None
-        else None
-    )
-    compaction_target: Optional[int] = (
-        sample_int(compaction.target_tokens, child_rng(seed, 65), compaction.target_tokens) if compaction is not None else None
-    )
+        for r in range(n_rounds):
+            if not _fits(_MIN_AGENT_COST, 0):
+                break
 
-    for r in range(n_rounds):
-        # Stop starting new rounds once even the minimum agent (principal + answer)
-        # won't fit the event budget; never truncate mid-round. Deeper fan-out is
-        # budget-guarded inside _build_agent.
-        # Top-level: no ancestor owes anything, so nothing is reserved yet.
-        if not _fits(_MIN_AGENT_COST, 0):
-            break
+            if shared_pinned is not None:
+                pinned = dict(shared_pinned)
+            else:
+                pinned = {
+                    **_pinned_focus_entities(theme, child_rng(seed, 63)),
+                    **_pinned_primary_entities(theme, child_rng(seed, 62)),
+                }
+            obj = _render_objective(theme, child_rng(seed, *seed_prefix, r, 1), pinned=pinned)
+            if r == 0 and shared_round0_user_msg is None:
+                intro = _render_intro_doc(theme, seed, (*seed_prefix, r, 61), pinned=pinned)
+                if intro:
+                    obj = f"{intro}\n{obj}"
+            if r == 0:
+                principal_wait = 0
+            else:
+                think_dist = cfg.user_think_time_sec or _FB_USER_THINK
+                principal_wait = int(
+                    sample_values(think_dist, 1, child_rng(seed, *seed_prefix, r, 2), integer=False)[0] * 1000
+                )
 
-        # Session-scoped subject pin, threaded into every round's objective, intro
-        # doc, follow-up, and every tool call/result so the whole session references
-        # one coherent subject + focus (a live model flags a doc about one service
-        # paired with a task about another, or a conversation that drifts subjects).
-        # Two pins, merged with the primary winning on shared keys:
-        #   - focus pin (every entity category, sub-path 63): the ONE file/symbol/
-        #     test/dep the tool loop investigates.
-        #   - primary pin (service/db_instance/symptom/region, sub-path 62): the
-        #     round's subject, kept fixed across all rounds.
-        # Both omit `r` so every round shares them.
-        pinned = {
+            should_compact = (
+                compaction_trigger is not None
+                and prev_answer_id is not None
+                and r > 0
+                and _accumulated_wire_tokens(tokenizer, transcript, tool_defs, multimodal_cfg=mm_cfg, image_dims=image_dims)
+                >= compaction_trigger
+            )
+
+            use_shared_r0 = r == 0 and shared_round0_user_msg is not None
+            if r == 0 or prev_answer_id is None or should_compact:
+                if use_shared_r0:
+                    assert shared_round0_user_msg is not None
+                    task_msgs: List[Dict[str, Any]] = [dict(shared_round0_user_msg)]
+                else:
+                    if should_compact:
+                        assert compaction_target is not None
+                        recap = _render_compaction_summary(
+                            theme, tool_defs, child_rng(seed, *seed_prefix, r, 68), pinned=pinned
+                        )
+                        summary_fixed = f"Summary of prior context: {recap}" if recap else "Summary of prior context:"
+                        summary = fit_filler(
+                            tokenizer,
+                            compaction_target,
+                            summary_fixed,
+                            rng=child_rng(seed, *seed_prefix, r, 66),
+                            word_pool=filler_pool,
+                        )
+                        obj = f"{summary}\n{obj}"
+                    task_msgs = [{"role": "user", "content": obj}]
+                principal_segments: Optional[List[InputSegment]] = None
+                preds = [prev_answer_id] if prev_answer_id else []
+                dep_types = {prev_answer_id: "full_match"} if prev_answer_id else {}
+            else:
+                prev_terminal_id = root_terminal_meta["id"]
+                prev_terminal_len = root_terminal_meta["input_len"]
+                followup = _render_followup(theme, obj, child_rng(seed, *seed_prefix, r, 3), pinned=pinned)
+                prefix_msgs = list(transcript)
+                answer_placeholder = {"role": "assistant", "content": "PLACEHOLDER_PRIOR_ANSWER"}
+                followup_msg = {"role": "user", "content": followup}
+                task_msgs = [*prefix_msgs, answer_placeholder, followup_msg]
+                principal_segments = [
+                    InputSegment(
+                        type="shared", message_count=prev_terminal_len, token_count=0, source_event_id=prev_terminal_id
+                    ),
+                    InputSegment(type="output", message_count=1, token_count=0, source_event_id=prev_terminal_id),
+                    InputSegment(type="unique", message_count=1, token_count=0, source_event_id=None),
+                ]
+                preds = [prev_terminal_id]
+                dep_types = {prev_terminal_id: "full_match"}
+
+            terminal = _build_agent(
+                0,
+                f"{traj_prefix}:r{r}",
+                task_msgs,
+                preds,
+                dep_types,
+                principal_wait,
+                True,
+                (*seed_prefix, r),
+                principal_segments=principal_segments,
+                pinned=pinned,
+                presized_user_msg=use_shared_r0,
+                override_head=shared_round0_head if use_shared_r0 else None,
+                session_id_suffix=session_id_suffix,
+            )
+            if terminal is None:
+                break
+            prev_answer_id = terminal
+            transcript = list(events[root_terminal_meta["id"]].call.messages)
+
+    if cfg.attempts_per_session <= 1:
+        _run_rounds_for_trajectory(sid, ())
+    else:
+        # Parallel multi-attempt / Best-of-N / RL rollout group: build the
+        # round-0 system head and user prompt ONCE so every attempt shares the
+        # byte-identical prefix at t=0, then run K independent seeded loops
+        # with distinct session_id_suffix tags.
+        shared_pinned = {
             **_pinned_focus_entities(theme, child_rng(seed, 63)),
             **_pinned_primary_entities(theme, child_rng(seed, 62)),
         }
-        obj = _render_objective(theme, child_rng(seed, r, 1), pinned=pinned)
-        # Round 0 opens the session with a long, realistic "someone pasted this"
-        # intro document (an incident ticket / metrics dump / config excerpt),
-        # PREPENDED to the objective so it rides the first user turn's content
-        # and stays intact as fit_filler's fixed_content (preserved after the
-        # </context> block). Later rounds are terse follow-ups (no re-paste).
-        # Reserved seed sub-path (r, 61) — fresh, does not collide with the
-        # round's other draws (objective (r,1), think-time (r,2), followup (r,3),
-        # pinned-entity (r,62)). The pinned dict makes the doc's primary subject
-        # match the objective's.
-        if r == 0:
-            intro = _render_intro_doc(theme, seed, (r, 61), pinned=pinned)
-            if intro:
-                obj = f"{intro}\n{obj}"
-        # Round 0's principal has no preceding wait; rounds 2..N wait a human
-        # read/think/reply gap (user_think_time_sec) before the follow-up turn.
-        if r == 0:
-            principal_wait = 0
-        else:
-            think_dist = cfg.user_think_time_sec or _FB_USER_THINK
-            # Sample as a float and scale to ms BEFORE truncating to int, so a
-            # fractional-second mean (e.g. 0.5s) doesn't collapse to 0/1s.
-            principal_wait = int(sample_values(think_dist, 1, child_rng(seed, r, 2), integer=False)[0] * 1000)
+        shared_head = _system_head(True, (0,))
+        shared_obj = _render_objective(theme, child_rng(seed, 0, 1), pinned=shared_pinned)
+        shared_intro = _render_intro_doc(theme, seed, (0, 61), pinned=shared_pinned)
+        if shared_intro:
+            shared_obj = f"{shared_intro}\n{shared_obj}"
+        shared_in_tokens = sample_int(cfg.input_tokens_per_turn, child_rng(seed, 0, 50), cfg.input_tokens_per_turn)
+        shared_user_msg: Dict[str, object] = {
+            "role": "user",
+            "content": fit_filler(tokenizer, shared_in_tokens, shared_obj, rng=child_rng(seed, 0, 51), word_pool=filler_pool),
+        }
+        if mm_cfg is not None and _should_attach_image(mm_cfg, child_rng(seed, 0, 55)):
+            shared_imgs = _synthesize_agentic_images(
+                mm_cfg,
+                child_rng(seed, 0, 52),
+                pinned_resolution=pinned_resolution,
+                image_dims=image_dims,
+            )
+            if shared_imgs:
+                shared_user_msg = _append_image_parts(shared_user_msg, shared_imgs)
 
-        # Context compaction decision (PRE-turn): if extending the grown transcript
-        # into THIS round would cross the trigger, compact instead — start fresh with
-        # a summary block replacing the history. Measured against message content +
-        # tool catalog (the true prefill we control; see _accumulated_wire_tokens).
-        # We check before building so the over-threshold turn is never emitted.
-        should_compact = (
-            compaction_trigger is not None
-            and prev_answer_id is not None
-            and r > 0
-            and _accumulated_wire_tokens(tokenizer, transcript, tool_defs) >= compaction_trigger
-        )
+        for attempt_idx in range(cfg.attempts_per_session):
+            budget = len(events) + cfg.max_events_per_session
+            _run_rounds_for_trajectory(
+                f"{sid}:a{attempt_idx}",
+                (1000 + attempt_idx,),
+                shared_round0_head=shared_head,
+                shared_round0_user_msg=shared_user_msg,
+                shared_pinned=shared_pinned,
+                session_id_suffix=f"::attempt:{attempt_idx}",
+            )
 
-        if r == 0 or prev_answer_id is None or should_compact:
-            # Fresh single-turn prompt. Round 0, defensive fallback, OR a compaction
-            # round. The system head is prepended inside _build_agent; no input_segments
-            # -> the runtime builds this round's input purely from its own `unique`
-            # messages, so the grown transcript is genuinely dropped (compaction) rather
-            # than re-injected via shared/output.
-            if should_compact:
-                # Prepend a seeded summary block (sized to the per-session target)
-                # standing in for the compacted history, so the fresh prompt reads as
-                # "here's a summary of what we did, now continue". Same fit_filler
-                # machinery as answers/objectives -> the summary is domain-shaped and
-                # deterministic. Fresh sub-paths (r,66)=filler, (r,68)=recap — do not
-                # collide with objective (r,1)/think (r,2)/followup (r,3)/intro (r,61).
-                # The prepend mirrors the r==0 intro-doc prepend above. `compaction_target`
-                # is guaranteed set here: should_compact implies the trigger is set, and
-                # the config validator requires the target whenever the trigger is set.
-                assert compaction_target is not None  # validator guarantees both-or-neither
-                # A semantic recap of the session (real subject + real tools) when the
-                # theme provides a template; else the bare marker. This is the fixed
-                # content fit_filler keeps intact while padding to the target size.
-                recap = _render_compaction_summary(theme, tool_defs, child_rng(seed, r, 68), pinned=pinned)
-                summary_fixed = f"Summary of prior context: {recap}" if recap else "Summary of prior context:"
-                summary = fit_filler(
-                    tokenizer,
-                    compaction_target,
-                    summary_fixed,
-                    rng=child_rng(seed, r, 66),
-                    word_pool=filler_pool,
-                )
-                obj = f"{summary}\n{obj}"
-            task_msgs: List[Dict[str, Any]] = [{"role": "user", "content": obj}]
-            principal_segments: Optional[List[InputSegment]] = None
-            # Keep an ORDERING edge to the prior answer (the session stays one
-            # connected chain; this round runs after it) but NOT as a substitution
-            # source — principal_segments is None, so nothing slices into the prior
-            # round. On a compaction round this is what makes the prefill drop.
-            preds = [prev_answer_id] if prev_answer_id else []
-            dep_types = {prev_answer_id: "full_match"} if prev_answer_id else {}
-        else:
-            # Round K>=1 (growing context). Carry the WHOLE prior turn forward, like a
-            # real multi-turn agent: the prior round's terminal INPUT (its full tool
-            # loop) plus the terminal's OUTPUT (the answer), then the new follow-up.
-            # Layout of the principal's original_messages and matching segments
-            # (cursor-aligned 1:1):
-            #   [ transcript... , answer_placeholder , followup ]
-            #   [ shared(count=len(transcript), src=prev terminal) ]  -> prior turn's full loop
-            #   [ output(1, src=prev terminal)                     ]  -> prior turn's answer
-            #   [ unique(1)                                        ]  -> new follow-up
-            # sum(message_count) == len(original_messages), so the runtime cursor
-            # math in _build_messages_with_substitution is exact (no IndexError).
-            prev_terminal_id = root_terminal_meta["id"]
-            prev_terminal_len = root_terminal_meta["input_len"]
-            followup = _render_followup(theme, obj, child_rng(seed, r, 3), pinned=pinned)
-            # The `shared` prefix must be exactly prev_terminal_len messages; the
-            # accumulated `transcript` is kept at that length as the placeholder.
-            prefix_msgs = list(transcript)
-            answer_placeholder = {"role": "assistant", "content": "PLACEHOLDER_PRIOR_ANSWER"}
-            followup_msg = {"role": "user", "content": followup}
-            task_msgs = [*prefix_msgs, answer_placeholder, followup_msg]
-            principal_segments = [
-                InputSegment(type="shared", message_count=prev_terminal_len, token_count=0, source_event_id=prev_terminal_id),
-                InputSegment(type="output", message_count=1, token_count=0, source_event_id=prev_terminal_id),
-                InputSegment(type="unique", message_count=1, token_count=0, source_event_id=None),
-            ]
-            # The terminal source must also be a predecessor so substitution runs after
-            # require_async has awaited it (full_match is DOT-only).
-            preds = [prev_terminal_id]
-            dep_types = {prev_terminal_id: "full_match"}
-
-        terminal = _build_agent(
-            0,
-            f"{sid}:r{r}",
-            task_msgs,
-            preds,
-            dep_types,
-            principal_wait,
-            True,
-            (r,),
-            principal_segments=principal_segments,
-            pinned=pinned,
-        )
-        if terminal is None:
-            break
-        prev_answer_id = terminal
-        # The next round's `shared` prefix must equal THIS round's terminal INPUT
-        # (its message_count is root_terminal_meta["input_len"]). Take the terminal
-        # event's own messages verbatim — they ARE that input (the full tool loop) —
-        # as the placeholder transcript, so len(prefix) == published input_len exactly.
-        transcript = list(events[root_terminal_meta["id"]].call.messages)
-
-    return ReplayGraph(events=events, root_event_ids=root_ids, source_file="synthetic")
+    return ReplayGraph(
+        events=events,
+        root_event_ids=root_ids,
+        source_file="synthetic",
+        isolate_branch_failures=cfg.attempts_per_session > 1,
+    )
 
 
 # --- The generator class (lazy build + theme weighting) -------------------
