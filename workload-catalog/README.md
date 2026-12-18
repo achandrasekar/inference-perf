@@ -83,3 +83,4 @@ When these workloads are run through a harness (like `inference-perf`), they sho
 - **batch-summarization-rag**: Simulates RAG or batch summarization with long inputs.
 - **batch-synthetic-data-generation**: Simulates high-throughput synthetic data generation.
 - **agentic-trace-replay**: Replays real OpenTelemetry agent traces, preserving the causal chain of tool-driven LLM calls, the mix of conversational and independent calls, and the growing shared-prefix patterns of production agent runs.
+- **mle-bench**: Models autonomous ML engineering competitions (`MLE Bench` with AIDE-style sub-agent fan-out, multimodal EDA/loss plots, and real trajectory replay) and recursive self-improvement AI R&D (`RSI Bench` with parallel multi-hypothesis attempts, heavy script/kernel decode, long training/eval waits, and sawtooth context compaction).

@@ -1,0 +1,59 @@
+# Real trajectory replay profile for MLE Bench & RSI Bench evaluation traces.
+# Supports Harbor ATIF v1.x (trajectory.json) and OpenAI/OpenHands/Inspect
+# message exports via format: auto. Caps multi-hour training waits at 60s
+# (defaulting missing step timings to 15s) so KV-cache eviction and offloading
+# are exercised within a tractable benchmark window. Uses a VLM endpoint because
+# image_retention_window and synthesize_missing_images emit 720p diagnostic plots.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - num_sessions: 8
+      concurrent_sessions: 4
+      max_stage_duration: 1800
+    - num_sessions: 16
+      concurrent_sessions: 8
+      max_stage_duration: 1800
+    - num_sessions: 32
+      concurrent_sessions: 16
+      max_stage_duration: 1800
+
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: false
+  session_lifecycle:
+    summary: true
+    per_stage: true
+    per_session: false
+
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/mle_bench
+    format: auto
+    num_dataset_entries: 75
+    use_static_model: true
+    static_model_name: Qwen/Qwen2.5-VL-72B-Instruct
+    max_wait_ms: 60000
+    default_step_wait_ms: 15000
+    image_retention_window: 3
+    synthesize_missing_images: true
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded

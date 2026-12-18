@@ -1,0 +1,288 @@
+{
+  "name": "ml_engineering_experiment",
+  "system_prompt": "You are an autonomous machine-learning engineering agent competing on a structured ML benchmark task. Inspect the competition data and evaluation metric, run exploratory data analysis, build a leakage-free cross-validation harness, iterate on feature engineering and model architectures, inspect training loss plots, and ensemble strong models to maximize validation score before producing a verified submission.",
+  "verbs": ["Optimize", "Iterate", "Engineer", "Improve", "Train", "Ensemble"],
+  "entities": {
+    "competition": [
+      "tabular-credit-default",
+      "plant-pathology-cls",
+      "histopathologic-tile-cls",
+      "ventilator-pressure-seq",
+      "molecular-property-pred",
+      "store-sales-forecasting"
+    ],
+    "metric": [
+      "ROC-AUC",
+      "RMSE",
+      "log_loss",
+      "macro-F1",
+      "RMSLE",
+      "mean-AP"
+    ],
+    "model_family": [
+      "LightGBM",
+      "CatBoost",
+      "XGBoost",
+      "ConvNeXt-Large",
+      "DeBERTa-v3-Large",
+      "EVA02-ViT-Base"
+    ],
+    "script": [
+      "src/train_gbdt.py",
+      "src/train_backbone.py",
+      "src/features/engineer.py",
+      "src/eval/cv_runner.py",
+      "src/blend/stacking.py"
+    ],
+    "feature_set": [
+      "lag_rolling_v3",
+      "target_encoded_groups",
+      "multiscale_tta_crops",
+      "spectral_tfidf_svd",
+      "interaction_ratios_v2"
+    ],
+    "artifact": [
+      "submission_fold5_blend.csv",
+      "oof_preds_v4.parquet",
+      "loss_curve_fold2.png",
+      "eda_target_dist.png",
+      "checkpoint_best_ema.pt"
+    ],
+    "split": [
+      "5-fold StratifiedKFold",
+      "5-fold GroupKFold",
+      "TimeSeriesSplit-5",
+      "10-fold MultilabelStratified"
+    ]
+  },
+  "tool_names": [
+    "inspect_dataset",
+    "run_eda",
+    "write_training_script",
+    "launch_training_job",
+    "evaluate_cv_score",
+    "inspect_loss_plot",
+    "ensemble_submissions",
+    "verify_submission"
+  ],
+  "tool_descriptions": {
+    "inspect_dataset": "Inspect the competition data directory, file schemas, row counts, class balance, missing-value rates, and sample submission format. Use this first before writing any preprocessing or training code so you understand data types, ID columns, group keys, and potential leakage vectors.",
+    "run_eda": "Execute an exploratory data analysis script over the training and test splits to compute feature correlations, target distributions, drift statistics, and diagnostic summary plots. Use this to guide feature engineering and cross-validation split design.",
+    "write_training_script": "Write or update a Python training, feature-engineering, or cross-validation script in the experiment workspace and return the file size and syntax-check status. Use this to implement a new model family, feature transform, loss function, or hyperparameter configuration before launching a GPU training job.",
+    "launch_training_job": "Launch a multi-fold model training job on the allocated GPU worker for a training script and model family, streaming epoch metrics, GPU memory utilization, and out-of-fold checkpoint paths upon completion. Training jobs can run for tens of seconds to minutes; inspect logs carefully before launching the next iteration.",
+    "evaluate_cv_score": "Compute out-of-fold cross-validation metrics across all folds for a saved prediction artifact, returning per-fold scores, overall CV mean and standard deviation, and delta against the current best baseline.",
+    "inspect_loss_plot": "Render and inspect training/validation loss curves, learning-rate schedules, calibration histograms, or confusion matrices saved by a recent training run. Use this to diagnose overfitting, learning-rate instability, or fold divergence before adjusting regularization.",
+    "ensemble_submissions": "Combine out-of-fold and test predictions from multiple diverse model families using rank averaging, Nelder-Mead weight optimization, or ridge stacking, writing a blended submission file and reporting the ensembled CV gain.",
+    "verify_submission": "Validate a generated submission CSV against the competition sample submission for exact row count, ID alignment, column headers, finite numeric values, and prediction distribution sanity."
+  },
+  "tool_parameters": {
+    "inspect_dataset": {
+      "type": "object",
+      "properties": {
+        "competition": {
+          "type": "string",
+          "description": "Competition workspace identifier to inspect."
+        },
+        "sample_rows": {
+          "type": "integer",
+          "description": "Number of sample rows to preview from train and test files."
+        }
+      },
+      "required": ["competition"]
+    },
+    "run_eda": {
+      "type": "object",
+      "properties": {
+        "competition": {
+          "type": "string",
+          "description": "Competition dataset identifier."
+        },
+        "feature_set": {
+          "type": "string",
+          "description": "Feature group or transform family to profile."
+        },
+        "save_plot": {
+          "type": "boolean",
+          "description": "Whether to export diagnostic distribution charts as PNG artifacts."
+        },
+        "code": {
+          "type": "string",
+          "description": "Python exploratory data analysis and diagnostic plotting script to execute.",
+          "x-payload-tokens": 600
+        }
+      },
+      "required": ["competition", "feature_set", "code"]
+    },
+    "write_training_script": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "Workspace-relative path of the Python training script."
+        },
+        "model_family": {
+          "type": "string",
+          "description": "Primary model family implemented by the script."
+        },
+        "code": {
+          "type": "string",
+          "description": "Full Python source code for the training or feature-engineering script.",
+          "x-payload-tokens": 1100
+        }
+      },
+      "required": ["script", "model_family", "code"]
+    },
+    "launch_training_job": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "Training script path to execute."
+        },
+        "model_family": {
+          "type": "string",
+          "description": "Model family identifier for experiment tracking."
+        },
+        "split": {
+          "type": "string",
+          "description": "Cross-validation split scheme to execute."
+        },
+        "num_folds": {
+          "type": "integer",
+          "description": "Number of folds to train in this run."
+        }
+      },
+      "required": ["script", "model_family", "split"]
+    },
+    "evaluate_cv_score": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "string",
+          "description": "Out-of-fold prediction artifact path."
+        },
+        "metric": {
+          "type": "string",
+          "description": "Competition evaluation metric to compute."
+        }
+      },
+      "required": ["artifact", "metric"]
+    },
+    "inspect_loss_plot": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "string",
+          "description": "Saved PNG plot or diagnostic chart filename."
+        },
+        "model_family": {
+          "type": "string",
+          "description": "Model run associated with the diagnostic plot."
+        }
+      },
+      "required": ["artifact", "model_family"]
+    },
+    "ensemble_submissions": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string",
+          "description": "Target CV metric to optimize ensemble weights against."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["weighted_blend", "rank_average", "ridge_stack", "optuna_weights"],
+          "description": "Ensembling strategy."
+        },
+        "code": {
+          "type": "string",
+          "description": "Blending and out-of-fold weight optimization script.",
+          "x-payload-tokens": 800
+        }
+      },
+      "required": ["metric", "method", "code"]
+    },
+    "verify_submission": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "string",
+          "description": "Submission CSV path to validate."
+        },
+        "competition": {
+          "type": "string",
+          "description": "Competition name for schema validation."
+        }
+      },
+      "required": ["artifact", "competition"]
+    }
+  },
+  "result_templates": {
+    "inspect_dataset": "dataset={competition} checked_at={t0}\n  train.parquet: {n0}k rows x {count0} cols (missing={err_pct}%)\n  test.parquet:  {n1}k rows x {count1} cols (id_overlap=0)\n  target_metric: {metric}  recommended_cv: {split}\n  sample_submission.csv: {n2}k rows, 0 NaNs, schema=valid",
+    "run_eda": "EDA summary for {competition} ({feature_set}) at {t0}:\n  top_correlated_features: f_{n0} (r=0.{n1}), f_{n2} (r=0.{n3}), group_mean_diff\n  train_vs_test_ks_drift: max_stat=0.0{n4} ({count0} features flagged)\n  saved plot: {artifact} (1280x720 PNG, {n5} KB)",
+    "write_training_script": "wrote {script} ({n0} lines, {n1} bytes) for {model_family} at {t0}\n  py_compile: OK   ruff_check: 0 errors   seed_determinism: verified",
+    "launch_training_job": "training job completed for {model_family} ({script}, {split}) at {t0}:\n  gpu_util_pct={gpu_util_pct}%  peak_vram_gb={n0}.{n1}  wall_sec={dur0}\n  fold_0 {metric}=0.{n2}  fold_1 {metric}=0.{n3}  fold_2 {metric}=0.{n4}\n  fold_3 {metric}=0.{n5}  fold_4 {metric}=0.{n6}\n  saved oof={artifact}  loss_plot=loss_curve_fold2.png",
+    "evaluate_cv_score": "OOF evaluation [{artifact}] metric={metric} at {t0}:\n  cv_mean=0.{n0}  cv_std=0.00{n1}  delta_vs_best=+0.00{n2}\n  worst_fold=fold_2 (val_err_pct={err_pct}%)  calibration_pct={score_pct}%",
+    "inspect_loss_plot": "rendered diagnostic plot {artifact} for {model_family} at {t0}:\n  train_loss_final=0.{n0}  val_loss_best_epoch={count0}  early_stop_epoch={count1}\n  observation: mild validation plateau after epoch {count0}; weight decay or cosine min_lr tuning recommended",
+    "ensemble_submissions": "ensemble optimization ({metric}) completed at {t0}:\n  weights: {model_family}=0.45, LightGBM=0.30, CatBoost=0.25\n  oof_cv_before=0.{n0} -> oof_cv_after=0.{n1} (+0.00{n2} gain)\n  wrote blended submission {artifact} ({n3} KB)",
+    "verify_submission": "submission verification [{artifact}] for {competition} at {t0}:\n  rows={n0} (matches sample)  nulls=0  infs=0  min=0.00{n1}  max=0.99{n2}  status=VALID",
+    "default": "experiment tool result for {competition} ({model_family}): status=ok metric={metric} score_pct={score_pct}% at {t0}"
+  },
+  "objective_template": "{verb} a competitive ML pipeline for {competition} optimizing {metric}: establish a {split} baseline with {model_family}, engineer {feature_set} features, inspect validation diagnostics, and produce a verified {artifact}.",
+  "followup_templates": [
+    "the {model_family} run showed fold variance on {split} — can you inspect {artifact} and tighten regularization or feature engineering for {feature_set}?",
+    "let's branch a second hypothesis using a different model family alongside {model_family} to see if ensembling improves {metric} on {competition}.",
+    "before finalizing {artifact}, check {script} for any target leakage across {split} and re-run CV evaluation.",
+    "compare the out-of-fold predictions from {model_family} and build a weighted ensemble targeting {metric} on {competition}."
+  ],
+  "followup_connectives": [
+    "Next iteration: ",
+    "Following up on the CV logs, ",
+    "Building on that experiment, ",
+    "Before submitting, "
+  ],
+  "intro_doc_templates": [
+    "===== ML COMPETITION BRIEF ({competition}) =====\nstarted: {t0}   budget: GPU worker (80GB HBM)   metric: {metric}\nvalidation_policy: strict {split} (no test-set peeking)\n\nProblem overview:\nBuild an end-to-end training and inference pipeline for {competition}. Baseline script\n{script} using {model_family} achieves CV {metric} = 0.{n0} with default features.\nEDA suggests strong non-linear interactions in {feature_set} and mild fold drift.\n\nDeliverables:\n1. Leakage-free {split} CV runner logging per-fold {metric} and loss plots.\n2. Iterative feature engineering and architecture exploration (AIDE tree search).\n3. Verified submission file ({artifact}) beating baseline CV.\n===============================================\n",
+    "EXPERIMENT LEDGER — {competition} — run #{n0}\ntimestamp: {t0}   primary_metric: {metric}   cv_scheme: {split}\n\nPrevious baseline ({model_family}, {script}):\n  fold_0: 0.{n1}   fold_1: 0.{n2}   fold_2: 0.{n3}   mean_cv: 0.{n4}\n  gpu_util_pct: {gpu_util_pct}%   train_wall_sec: {dur0}s   error_rate: {err_pct}%\n\nOpen hypotheses to explore:\n  - Add {feature_set} transforms inside fold fit() to avoid leakage\n  - Diagnose overfitting visible in {artifact}\n  - Train diverse model families and blend out-of-fold predictions\n"
+  ],
+  "filler_templates": [
+    "{t0} [fold={count0}] epoch={n0} train_loss=0.{n1} val_loss=0.{n2} {metric}=0.{n3} lr=1e-4 gpu_util={gpu_util_pct}%",
+    "{t0} feature_importance {feature_set}: gain={n0}.{n1} split_count={count0} perm_drop=0.00{n2}",
+    "{t0} cv_eval {competition} {model_family} {split}: oof_score=0.{n0} std=0.00{n1} elapsed={dur0}s",
+    "{t0} dataloader throughput={count0} samples/s pin_memory=True prefetch_factor=4 amp=bf16",
+    "{t0} checkpoint saved {artifact} val_{metric}=0.{n0} ema_decay=0.999 step={n1}",
+    "{t0} optuna trial #{count0}: num_leaves={n0} colsample_bytree=0.{n1} reg_lambda={n2}.{n3} cv=0.{n4}",
+    "{t0} ensemble ridge_alpha=1.{n0} corr_matrix_offdiag=0.{n1} blend_{metric}=0.{n2} delta=+0.00{n3}",
+    "{t0} memory_profiler allocated_gb={n0}.{n1} reserved_gb={n2}.{n3} grad_norm=0.{n4} script={script}"
+  ],
+  "payload_templates": [
+    "import numpy as np",
+    "import pandas as pd",
+    "from sklearn.model_selection import StratifiedKFold",
+    "from sklearn.metrics import roc_auc_score",
+    "",
+    "def build_features(df: pd.DataFrame) -> pd.DataFrame:",
+    "    out = df.copy()",
+    "    out['ratio_f0_f1'] = out['f0'] / (out['f1'].abs() + 1e-6)",
+    "    out['log_amount'] = np.log1p(np.clip(out['amount'], 0.0, None))",
+    "    return out",
+    "",
+    "def train_fold(train_df: pd.DataFrame, val_df: pd.DataFrame, fold: int, seed: int = {n0}):",
+    "    X_tr = build_features(train_df.drop(columns=['target', 'id']))",
+    "    y_tr = train_df['target'].to_numpy()",
+    "    X_va = build_features(val_df.drop(columns=['target', 'id']))",
+    "    y_va = val_df['target'].to_numpy()",
+    "    params = dict(learning_rate=0.03, num_leaves=63, subsample=0.8, colsample_bytree=0.75, random_state=seed + fold)",
+    "    model = fit_backbone(X_tr, y_tr, X_va, y_va, params)",
+    "    oof = model.predict_proba(X_va)[:, 1]",
+    "    score = roc_auc_score(y_va, oof)",
+    "    print(f'fold={{fold}} {metric}={{score:.5f}}')",
+    "    return oof, model",
+    "",
+    "def optimize_blend_weights(oof_list, y_true):",
+    "    weights = np.ones(len(oof_list), dtype=np.float64) / len(oof_list)",
+    "    blended = sum(w * pred for w, pred in zip(weights, oof_list))",
+    "    return weights, blended"
+  ],
+  "compaction_summary_template": "{verb} ML pipeline for {competition} ({metric}, {split}, primary model {model_family}, script {script}). So far: ran {tool_a}, {tool_b}, and {tool_c}; established CV baseline and explored {feature_set} iterations. Continuing experiment search and ensembling to finalize verified {artifact}."
+}

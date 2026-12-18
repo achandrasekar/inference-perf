@@ -1,0 +1,291 @@
+{
+  "name": "ai_rd_self_improvement",
+  "system_prompt": "You are an autonomous AI R&D agent conducting recursive self-improvement experiments on a baseline ML training and inference codebase. Inspect the baseline repository, form rigorous hypotheses across data curation, model architecture, and GPU kernel efficiency, implement clean patches, verify improvements on the held-out validation harness and throughput profiler, and submit only candidates that improve target metrics without regressions.",
+  "verbs": ["Research", "Optimize", "Refactor", "Accelerate", "Ablate", "Improve"],
+  "entities": {
+    "research_area": [
+      "long-context attention efficiency",
+      "synthetic data curriculum filtering",
+      "MoE router load balancing",
+      "speculative decoding draft acceptance",
+      "FP8 quantization calibration",
+      "fused RMSNorm-RoPE kernel throughput"
+    ],
+    "repo": [
+      "open-llm-train",
+      "triton-attn-bench",
+      "moe-router-lab",
+      "data-curation-pipeline",
+      "spec-decode-harness",
+      "quant-calib-suite"
+    ],
+    "module": [
+      "models/attention.py",
+      "kernels/fused_rmsnorm_rope.py",
+      "data/quality_filter.py",
+      "models/moe_gate.py",
+      "inference/spec_draft.py",
+      "quant/fp8_scales.py"
+    ],
+    "symbol": [
+      "flash_block_attn_fwd",
+      "compute_router_aux_loss",
+      "dedup_and_score_shards",
+      "triton_rmsnorm_rope_kernel",
+      "verify_draft_tokens",
+      "calibrate_per_group_fp8"
+    ],
+    "harness": [
+      "heldout_perplexity_eval",
+      "kernel_roofline_suite",
+      "downstream_reasoning_eval",
+      "longctx_needle_harness",
+      "decode_latency_bench"
+    ],
+    "hypothesis": [
+      "warp-specialized tile scheduling",
+      "block-sparse KV eviction mask",
+      "loss-aware curriculum reweighting",
+      "auxiliary-loss-free expert bias update",
+      "multi-token tree verification",
+      "per-block dynamic E4M3 scaling"
+    ],
+    "checkpoint": [
+      "cand-arch-v14",
+      "cand-kern-v09",
+      "cand-data-v21",
+      "cand-moe-v07",
+      "cand-quant-v12"
+    ]
+  },
+  "tool_names": [
+    "inspect_baseline_repo",
+    "curate_training_data",
+    "edit_model_architecture",
+    "optimize_inference_kernel",
+    "run_validation_harness",
+    "profile_throughput",
+    "submit_candidate",
+    "compare_ablation_runs"
+  ],
+  "tool_descriptions": {
+    "inspect_baseline_repo": "Inspect the baseline AI R&D repository structure, module implementation, configuration defaults, and reference benchmark numbers. Use this first to anchor every experimental hypothesis in the actual baseline code and measurements.",
+    "curate_training_data": "Run a data curation, deduplication, perplexity-filtering, or curriculum reweighting pass over raw pretraining/post-training shards and return shard retention ratios, token counts, and data-quality diagnostics.",
+    "edit_model_architecture": "Apply a targeted architectural modification patch to a PyTorch model module (attention mechanism, MoE routing, normalization, positional encoding, or draft head) and run static shape and unit checks.",
+    "optimize_inference_kernel": "Write and compile a custom GPU kernel implementation (Triton or CUDA/C++ extension) with updated tiling, memory coalescing, or operator fusion, returning compilation status and numerical parity against the eager PyTorch reference.",
+    "run_validation_harness": "Execute the held-out validation and benchmark evaluation harness against a candidate checkpoint or code revision, returning loss, perplexity, accuracy, and numerical regression checks.",
+    "profile_throughput": "Profile forward/backward or decode throughput, HBM bandwidth utilization, SM/tensor-core occupancy, and per-kernel latency breakdown across target sequence lengths and batch sizes.",
+    "submit_candidate": "Register a verified candidate revision and checkpoint for final held-out scoring with a structured engineering rationale, diff summary, and observed ablation results.",
+    "compare_ablation_runs": "Compare metrics, memory footprint, and latency distributions across multiple candidate ablation runs to decide which hypothesis branch to refine or promote."
+  },
+  "tool_parameters": {
+    "inspect_baseline_repo": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "Baseline repository name."
+        },
+        "module": {
+          "type": "string",
+          "description": "Specific source module path to inspect."
+        }
+      },
+      "required": ["repo", "module"]
+    },
+    "curate_training_data": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "Pipeline repository identifier."
+        },
+        "hypothesis": {
+          "type": "string",
+          "description": "Data filtering or curriculum reweighting strategy to apply."
+        },
+        "target_tokens_m": {
+          "type": "integer",
+          "description": "Target curated dataset size in millions of tokens."
+        },
+        "code": {
+          "type": "string",
+          "description": "Python data filtering, deduplication, and curriculum reweighting script.",
+          "x-payload-tokens": 650
+        }
+      },
+      "required": ["repo", "hypothesis", "code"]
+    },
+    "edit_model_architecture": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Model source file to modify."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Function or nn.Module symbol being modified."
+        },
+        "patch": {
+          "type": "string",
+          "description": "Unified diff or updated PyTorch module implementation.",
+          "x-payload-tokens": 1000
+        }
+      },
+      "required": ["module", "symbol", "patch"]
+    },
+    "optimize_inference_kernel": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Kernel file path to write and compile."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Kernel entry-point symbol name."
+        },
+        "code": {
+          "type": "string",
+          "description": "Custom Triton or CUDA kernel implementation.",
+          "x-payload-tokens": 1200
+        }
+      },
+      "required": ["module", "symbol", "code"]
+    },
+    "run_validation_harness": {
+      "type": "object",
+      "properties": {
+        "harness": {
+          "type": "string",
+          "description": "Validation harness name to execute."
+        },
+        "checkpoint": {
+          "type": "string",
+          "description": "Candidate checkpoint or revision tag."
+        }
+      },
+      "required": ["harness", "checkpoint"]
+    },
+    "profile_throughput": {
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "description": "Target kernel or model block to profile."
+        },
+        "seq_len": {
+          "type": "integer",
+          "description": "Sequence length for roofline profiling."
+        },
+        "batch_size": {
+          "type": "integer",
+          "description": "Batch size for roofline profiling."
+        }
+      },
+      "required": ["symbol", "seq_len"]
+    },
+    "submit_candidate": {
+      "type": "object",
+      "properties": {
+        "checkpoint": {
+          "type": "string",
+          "description": "Candidate identifier to submit."
+        },
+        "harness": {
+          "type": "string",
+          "description": "Primary evaluation harness verified prior to submission."
+        },
+        "body": {
+          "type": "string",
+          "description": "Technical rationale, ablation evidence, and diff summary for the candidate.",
+          "x-payload-tokens": 650
+        }
+      },
+      "required": ["checkpoint", "harness", "body"]
+    },
+    "compare_ablation_runs": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "Repository containing ablation artifacts."
+        },
+        "checkpoint": {
+          "type": "string",
+          "description": "Primary candidate checkpoint to compare against baseline."
+        }
+      },
+      "required": ["repo", "checkpoint"]
+    }
+  },
+  "result_templates": {
+    "inspect_baseline_repo": "repo={repo} module={module} inspected at {t0}:\n  target_symbol: {symbol} ({n0} lines)   research_area: {research_area}\n  baseline_harness={harness}: val_loss=1.{n1}  tok_per_sec={n2}0  hbm_bw_pct={pct0}%\n  git_status: clean  tests: {count0} passed, 0 failed",
+    "curate_training_data": "data curation [{repo}] strategy='{hypothesis}' completed at {t0}:\n  input_shards={count0}  kept_ratio={pct0}%  near_dup_dropped={err_pct}%\n  curated_tokens={n0}M  mean_quality_score=0.{n1}  wall_sec={dur0}",
+    "edit_model_architecture": "patched {module} ({symbol}) at {t0}:\n  shape_check: PASSED   autograd_gradcheck: PASSED   max_abs_diff=1.{n0}e-4\n  param_delta=+{n1}k   peak_activation_mb={n2}",
+    "optimize_inference_kernel": "compiled kernel {symbol} in {module} at {t0}:\n  jit_compile_ms={ms0}  registers_per_thread={count0}  shared_mem_kb={count1}\n  parity_check(bf16): PASS (max_abs_err=0.00{n0}, cos_sim=0.999{n1})\n  microbench_us: baseline={p99_ms} -> candidate={p50_ms}",
+    "run_validation_harness": "validation harness [{harness}] for {checkpoint} completed at {t0}:\n  eval_wall_sec={dur0}  val_loss=1.{n0} (delta=-0.0{n1})  benchmark_pct={score_pct}%\n  long_ctx_acc_pct={pct0}%  numerical_nans=0  regression_checks=PASS",
+    "profile_throughput": "profiler summary for {symbol} at {t0}:\n  p50_ms={p50_ms}  p90_ms={p90_ms}  p99_ms={p99_ms}\n  hbm_bw_util_pct={pct0}%  tensor_core_util_pct={score_pct}%  l2_hit_pct={hit_ratio0}%\n  bottleneck: memory_bandwidth_bound on uncoalesced KV-cache read in {module}",
+    "submit_candidate": "candidate {checkpoint} submitted for {harness} at {t0}:\n  verification_hash=sha256:a{n0}c{n1}e  status=ACCEPTED_FOR_HELDOUT_SCORING",
+    "compare_ablation_runs": "ablation comparison [{repo}] baseline vs {checkpoint} at {t0}:\n  baseline: val_loss=1.{n0}  p99_ms={p99_ms}  tok_s={count0}0\n  {checkpoint}: val_loss=1.{n1}  p99_ms={p50_ms}  tok_s={count1}0  (hypothesis: {hypothesis})",
+    "default": "R&D tool result for {repo} ({symbol}): checkpoint={checkpoint} score_pct={score_pct}% at {t0}"
+  },
+  "objective_template": "{verb} {research_area} in {repo} ({module}::{symbol}) by testing {hypothesis} against {harness} and promoting a verified {checkpoint}.",
+  "followup_templates": [
+    "the profiler output for {symbol} still shows bandwidth stalls — can you refine {hypothesis} in {module} and re-run {harness}?",
+    "compare {checkpoint} against the baseline on {harness} and verify whether {hypothesis} holds at longer context lengths.",
+    "check numerical stability in {module}::{symbol} under bf16/fp8 before promoting {checkpoint}.",
+    "synthesize the ablation findings across {research_area} and prepare {checkpoint} for final validation on {harness}."
+  ],
+  "followup_connectives": [
+    "After reviewing the profiler trace, ",
+    "Next R&D cycle: ",
+    "Following up on the ablation, ",
+    "Before submitting the candidate, "
+  ],
+  "intro_doc_templates": [
+    "===== AI R&D BENCHMARK TASK ({repo}) =====\nstarted: {t0}   area: {research_area}   harness: {harness}\ntarget_module: {module}   primary_symbol: {symbol}\n\nBaseline measurements:\n  val_loss: 1.{n0}   throughput_tok_s: {count0}0   p99_step_ms: {p99_ms}\n  hbm_bw_util: {pct0}%   error_rate_pct: {err_pct}%\n\nGoal:\nDesign and validate a principled algorithmic or systems improvement (e.g. {hypothesis})\nthat improves held-out {harness} metrics or throughput without degrading accuracy.\nAll candidate patches must pass numerical parity and regression checks before submission.\n===========================================\n",
+    "R&D PROFILER SNAPSHOT — {repo} — trial #{n0}\ntimestamp: {t0}   module: {module}   symbol: {symbol}\n\nKernel & eval breakdown ({harness}):\n  forward_p50_ms: {p50_ms}   forward_p99_ms: {p99_ms}   eval_wall_sec: {dur0}s\n  hbm_bw_pct: {pct0}%   l2_hit_ratio: {hit_ratio0}%   val_score_pct: {score_pct}%\n\nCandidate direction: {hypothesis} -> checkpoint {checkpoint}\n"
+  ],
+  "filler_templates": [
+    "{t0} [profiler] kernel={symbol} grid=({count0},1,1) block_m=128 block_n=64 warps=8 stages=3 p50_ms={p50_ms} p99_ms={p99_ms}",
+    "{t0} [eval] harness={harness} ckpt={checkpoint} step={n0} val_loss=1.{n1} ppl={n2}.{n3} acc={score_pct}%",
+    "{t0} [roofline] {module} dram_bw_util={pct0}% sm_occupancy={score_pct}% stall_long_scoreboard={err_pct}%",
+    "{t0} [ablation] {repo} hypothesis='{hypothesis}' speed_ratio=1.{n0}x mem_delta=-{count0}MB",
+    "{t0} [data] shard_{n0}.parquet retained={pct0}% minhash_dups={err_pct}% mean_len={n1}",
+    "{t0} [parity] {symbol} dtype=bfloat16 max_abs_err=0.000{n0} max_rel_err=0.00{n1} status=PASS",
+    "{t0} [compile] triton_autotune best_cfg={{BLOCK_M:128,BLOCK_N:64,num_warps:4,num_stages:3}} ms={ms0}",
+    "{t0} [router] moe_load_cv=0.0{n0} dropped_tokens=0 aux_loss=0.00{n1} expert_balance={pct0}%"
+  ],
+  "payload_templates": [
+    "import torch",
+    "import triton",
+    "import triton.language as tl",
+    "",
+    "@triton.jit",
+    "def {symbol}(x_ptr, w_ptr, out_ptr, stride_row, n_cols: tl.constexpr, BLOCK_SIZE: tl.constexpr):",
+    "    row_idx = tl.program_id(0)",
+    "    offs = tl.arange(0, BLOCK_SIZE)",
+    "    mask = offs < n_cols",
+    "    x = tl.load(x_ptr + row_idx * stride_row + offs, mask=mask, other=0.0).to(tl.float32)",
+    "    w = tl.load(w_ptr + offs, mask=mask, other=1.0).to(tl.float32)",
+    "    rrms = tl.rsqrt(tl.sum(x * x, axis=0) / n_cols + 1e-6)",
+    "    y = (x * rrms * w).to(tl.bfloat16)",
+    "    tl.store(out_ptr + row_idx * stride_row + offs, y, mask=mask)",
+    "",
+    "class CandidateBlock(torch.nn.Module):",
+    "    def __init__(self, hidden_size: int, num_heads: int, eps: float = 1e-6):",
+    "        super().__init__()",
+    "        self.hidden_size = hidden_size",
+    "        self.num_heads = num_heads",
+    "        self.eps = eps",
+    "        self.weight = torch.nn.Parameter(torch.ones(hidden_size))",
+    "",
+    "    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:",
+    "        variance = hidden_states.float().pow(2).mean(dim=-1, keepdim=True)",
+    "        normed = hidden_states * torch.rsqrt(variance + self.eps).to(hidden_states.dtype)",
+    "        return normed * self.weight"
+  ],
+  "compaction_summary_template": "{verb} {research_area} in {repo} ({module}::{symbol}) evaluating {hypothesis}. So far: ran {tool_a}, {tool_b}, and {tool_c}; profiled baseline bottlenecks and validated intermediate ablations on {harness}. Continuing optimization toward verified {checkpoint}."
+}

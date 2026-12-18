@@ -1,0 +1,109 @@
+# RSI Bench profile: Recursive Self-Improvement autonomous AI R&D.
+# Launches 3 parallel R&D hypothesis attempts per session sharing the identical
+# baseline codebase prefix at t=0 (::attempt:0..2, isolate_branch_failures=True),
+# heavy reasoning+code/kernel decode, large profiler/validation tool observations
+# (mean 2200), heavy-tail eval/benchmark harness waits (4-60s), and compaction (64k -> 18k).
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      session_rate: 1.0
+      duration: 900
+    - concurrent_sessions: 8
+      session_rate: 2.0
+      duration: 900
+    - concurrent_sessions: 16
+      session_rate: 2.0
+      duration: 900
+
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: false
+  session_lifecycle:
+    summary: true
+    per_stage: true
+    per_session: false
+
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 56
+    seed: 202
+    theme_mix:
+      ai_rd_self_improvement:
+        weight: 1.0
+    attempts_per_session: 3
+    shared_system_prompt_len: 2800
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 2
+      max: 4
+    tool_loop_depth:
+      type: uniform
+      min: 6
+      max: 10
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 8
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 2
+    fanout_probability: 0.0
+    max_events_per_session: 256
+    input_tokens_per_turn:
+      type: lognormal
+      min: 600
+      max: 5000
+      mean: 2000
+      std_dev: 1100
+    output_tokens_per_turn:
+      type: lognormal
+      min: 400
+      max: 10000
+      mean: 2800
+      std_dev: 2000
+    tool_result_tokens:
+      type: lognormal
+      min: 500
+      max: 7000
+      mean: 2200
+      std_dev: 1400
+    tool_call_latency_sec:
+      type: lognormal
+      min: 4
+      max: 60
+      mean: 10
+      std_dev: 10
+    user_think_time_sec:
+      type: uniform
+      min: 5
+      max: 15
+    max_wait_ms: 60000
+    bad_tool_call_handling: use_recorded
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        mean: 64000
+      target_tokens:
+        type: fixed
+        mean: 18000

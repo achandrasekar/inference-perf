@@ -1,0 +1,62 @@
+{
+  "input_sequence_length": {
+    "min": 3693,
+    "max": 55988,
+    "mean": 28088,
+    "standard_deviation": 13803,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 48,
+    "max": 6000,
+    "mean": 766,
+    "standard_deviation": 751,
+    "distribution_type": "log_normal"
+  },
+  "number_of_turns": {
+    "min": 16,
+    "max": 103,
+    "mean": 59,
+    "standard_deviation": 27,
+    "distribution_type": "log_normal"
+  },
+  "time_between_turns": {
+    "min": 4,
+    "max": 60,
+    "mean": 10.4,
+    "standard_deviation": 9.2,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 2400,
+    "max": 2400,
+    "mean": 2400,
+    "standard_deviation": 0,
+    "distribution_type": "normal"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 24,
+    "max": 11321,
+    "mean": 3132,
+    "standard_deviation": 1871,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "input_sequence_type_token_ratio": 0.06,
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "KV cache offloading",
+      "P/D disaggregation",
+      "Chunked prefill",
+      "Session affinity routing"
+    ],
+    "prefill_decode_ratio": 36.66,
+    "slos": {
+      "ttft_p95_ms": 8000,
+      "ttft_p95_ms_justification": "Realized MLE Bench and RSI Bench mixed sessions average ~28k prompt tokens and peak around 56k-68k tokens before sawtooth context compaction (including training stdout, CV fold logs, profiler dumps, and occasional 720p EDA/loss plots) across 4-60s heavy-tail GPU training or evaluation pauses. Because each LLM step is amortized against offline execution windows rather than interactive human typing, an 8000 ms P95 TTFT bound sits above the MLPerf server tier upper bound (6000 ms for llama3_1-405b.Server.ttft_latency from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf, last updated 2026-02-06) to tolerate periodic KV-cache reload and vision prefill after long training pauses while catching catastrophic recompute stalls.",
+      "itl_p99_ms": 100,
+      "itl_p99_ms_justification": "The MLPerf server tier targets 80 - 200 ms per token (see *.Server.tpot_latency fields excluding *-interactive.Server.tpot_latency fields from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf, last updated 2026-02-06). MLE and RSI agents emit substantial training scripts, architecture patches, kernel implementations, and synthesis traces (mean 766-1,046 output tokens across all turns, up to 6,000-10,000 tokens on long synthesis turns), so P99 ITL directly governs step completion time and multi-branch straggler latency. MLPerf uses 99th percentile tail latencies for server scenarios (https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc#3-scenarios)."
+    }
+  }
+}
