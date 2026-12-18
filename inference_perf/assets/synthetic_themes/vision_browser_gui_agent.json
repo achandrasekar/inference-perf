@@ -1,0 +1,194 @@
+{
+  "name": "vision_browser_gui_agent",
+  "system_prompt": "You are an autonomous vision-driven browser and desktop GUI agent operating in an observe-reason-act loop. On each step you receive the current viewport screenshot and optional pruned DOM or accessibility tree. Reason briefly about visual state, emit the next precise UI action (click, type_text, scroll, open_url, read_dom, capture_screenshot, switch_tab, or press_hotkey), verify the resulting screen update, and stop once the requested user task is visibly complete.",
+  "verbs": ["Complete", "Execute", "Navigate", "Configure", "Verify", "Automate"],
+  "entities": {
+    "app": [
+      "Chromium",
+      "LibreOffice Calc",
+      "VS Code",
+      "Thunderbird",
+      "ShopAdmin Portal",
+      "GitLab Web UI",
+      "Files Manager"
+    ],
+    "url": [
+      "https://shop.local/admin/orders",
+      "https://gitlab.local/platform/core/-/merge_requests",
+      "https://forum.local/c/support-triage",
+      "https://maps.local/routes/warehouse",
+      "https://calendar.local/team/week",
+      "https://docs.local/workspace/q4-checklist"
+    ],
+    "element": [
+      "#submit-order-btn",
+      "input[name='search_query']",
+      "button[aria-label='Export CSV']",
+      "nav .tab-settings",
+      "table#invoices tr:first-child",
+      "div[role='dialog'] .confirm-primary"
+    ],
+    "tab": [
+      "Orders Dashboard",
+      "Invoice #4821",
+      "Repository Settings",
+      "Release Checklist",
+      "Customer Profile",
+      "Analytics Overview"
+    ],
+    "task": [
+      "export the filtered Q3 invoice table to CSV",
+      "update the shipping address and save order #4821",
+      "verify CI checks and merge the approved pull request",
+      "filter open support threads by high priority and assign owner",
+      "recalculate the summary pivot totals and save the workbook",
+      "enable hardware-key two-factor policy in workspace settings"
+    ],
+    "window": [
+      "Desktop Workspace 1",
+      "Browser Window Active",
+      "Split Pane Left",
+      "Modal Confirmation Dialog",
+      "Settings Drawer"
+    ]
+  },
+  "tool_names": [
+    "click",
+    "type_text",
+    "scroll",
+    "open_url",
+    "read_dom",
+    "capture_screenshot",
+    "switch_tab",
+    "press_hotkey"
+  ],
+  "tool_descriptions": {
+    "click": "Click at exact viewport coordinates (x, y) on the active screen with the chosen mouse button (left, right, or double). Use this after visually grounding a button, link, menu item, or table row in the latest screenshot or accessibility tree to trigger navigation, open a dialog, or toggle a control.",
+    "type_text": "Type a text string into the currently focused input box, address bar, or form field, optionally pressing Enter to submit. Use this only after click or read_dom confirms the target text input has focus so keystrokes do not land in the wrong control.",
+    "scroll": "Scroll the active browser viewport or focused desktop container vertically or horizontally at coordinates (x, y) by a specified pixel delta. Use this when the desired control, form field, or table row is below the fold in the current screenshot.",
+    "open_url": "Navigate the currently active browser tab directly to a target URL and wait for network idle and initial paint. Use this when jumping straight to a known application route is faster and less error-prone than clicking through nested navigation menus.",
+    "read_dom": "Extract a pruned interactive accessibility tree and DOM snapshot for the active browser tab or desktop window, listing visible roles, labels, bounding boxes, and focus states. Use this alongside the screenshot to disambiguate tightly packed controls, inspect off-screen attributes, or verify exact table text.",
+    "capture_screenshot": "Capture a fresh screenshot of the active desktop or browser viewport and return viewport dimensions, active window title, and focused element bounds. Use this after an asynchronous page load, modal animation, or file export to confirm the latest visual state before deciding the next action.",
+    "switch_tab": "Switch active focus to another open browser tab or desktop application window by title or tab index. Use this in multi-tab and cross-application workflows (such as copying values between a browser portal and a local spreadsheet) to bring the target surface to the foreground.",
+    "press_hotkey": "Send a keyboard shortcut chord (such as Ctrl+S, Ctrl+F, Alt+Tab, or Escape) to the currently focused application window. Use this to save files, dismiss modal overlays, open quick-find bars, or trigger desktop commands without extra pointer travel."
+  },
+  "tool_parameters": {
+    "click": {
+      "type": "object",
+      "properties": {
+        "x": {"type": "integer", "description": "Horizontal viewport coordinate in pixels."},
+        "y": {"type": "integer", "description": "Vertical viewport coordinate in pixels."},
+        "button": {
+          "type": "string",
+          "enum": ["left", "right", "double"],
+          "description": "Mouse button or click type."
+        },
+        "element": {"type": "string", "description": "Optional CSS selector or accessibility label for logging."}
+      },
+      "required": ["x", "y"]
+    },
+    "type_text": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Literal text to type into the focused control.",
+          "x-payload-tokens": 28
+        },
+        "press_enter": {"type": "boolean", "description": "Whether to press Enter after typing."}
+      },
+      "required": ["text"]
+    },
+    "scroll": {
+      "type": "object",
+      "properties": {
+        "x": {"type": "integer", "description": "Anchor x coordinate inside the scrollable container."},
+        "y": {"type": "integer", "description": "Anchor y coordinate inside the scrollable container."},
+        "delta_y": {"type": "integer", "description": "Vertical scroll delta in pixels (positive scrolls down)."}
+      },
+      "required": ["x", "y", "delta_y"]
+    },
+    "open_url": {
+      "type": "object",
+      "properties": {
+        "url": {"type": "string", "description": "Destination URL to load in the active browser tab."}
+      },
+      "required": ["url"]
+    },
+    "read_dom": {
+      "type": "object",
+      "properties": {
+        "window": {"type": "string", "description": "Active browser tab or desktop window to inspect."},
+        "max_nodes": {"type": "integer", "description": "Maximum number of interactive accessibility nodes to return."}
+      },
+      "required": ["window"]
+    },
+    "capture_screenshot": {
+      "type": "object",
+      "properties": {
+        "app": {"type": "string", "description": "Application or desktop surface to capture."},
+        "full_screen": {"type": "boolean", "description": "Capture the full desktop rather than the active window."}
+      },
+      "required": ["app"]
+    },
+    "switch_tab": {
+      "type": "object",
+      "properties": {
+        "tab": {"type": "string", "description": "Target tab title or window label to focus."},
+        "app": {"type": "string", "description": "Host application owning the tab or window."}
+      },
+      "required": ["tab"]
+    },
+    "press_hotkey": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "type": "string",
+          "enum": ["Ctrl+S", "Ctrl+F", "Ctrl+L", "Alt+Tab", "Escape"],
+          "description": "Keyboard chord to dispatch."
+        },
+        "app": {"type": "string", "description": "Target focused application."}
+      },
+      "required": ["keys"]
+    }
+  },
+  "result_templates": {
+    "click": "click(x={n0}, y={n1}, element={element}) -> ok in {ms0}ms; active_window=\"{window}\" ({app}); DOM mutations={count0}",
+    "type_text": "type_text into {element} ({app}) -> inserted {count0} chars in {ms0}ms; input_focused=true at {t0}",
+    "scroll": "scroll(delta_y={n0}) on {window} ({app}) -> viewport_y={n1}px/{n2}px visible_rows={count0} ({ms0}ms)",
+    "open_url": "open_url({url}) -> HTTP {status0} load_ms={ms0} title=\"{tab}\" interactive_nodes={count0}",
+    "read_dom": "a11y_snapshot window=\"{window}\" app={app} url={url} ({count0} interactive nodes, {ms0}ms):\n  [12] button name=\"Apply Filters\" bbox=(180,220,295,256) enabled=true\n  [19] textbox selector=\"{element}\" focused=true value=\"q3-pending\"\n  [24] tab name=\"{tab}\" selected=true\n  [31] status text=\"Showing {count1} matching rows\"",
+    "capture_screenshot": "screenshot captured app={app} window=\"{window}\" viewport=1280x720 focus={element} latency_ms={ms0} at {t0}",
+    "switch_tab": "switch_tab -> focused tab=\"{tab}\" app={app} url={url} ({ms0}ms)",
+    "press_hotkey": "press_hotkey on {app} ({window}) -> dispatched cleanly in {ms0}ms; toast=\"Saved changes\" at {t0}",
+    "default": "gui_action on {app} ({window}): element={element} status=ok elapsed_ms={ms0} at {t0}"
+  },
+  "objective_template": "{verb} the GUI workflow in {app} ({url}): {task} and verify the final confirmation state on screen.",
+  "followup_templates": [
+    "Check the {tab} tab in {app} and confirm the changes persisted after reload.",
+    "Inspect {element} inside {window} to verify no validation warning remains.",
+    "Capture a final screenshot of {app} confirming the updated status for {task}."
+  ],
+  "followup_connectives": ["Next, ", "Also, ", "Now ", "Finally, "],
+  "intro_doc_templates": [
+    "----- DESKTOP / BROWSER CUA TASK #{n0} -----\nsession_start: {t0}   environment: ubuntu-desktop-1280x720\nactive_app: {app}   start_url: {url}\nactive_tab: {tab}   window: {window}\ninstruction: {task}.\nconstraints:\n  - Ground every click/type action against the latest screenshot and a11y tree.\n  - Emit concise structured tool calls; verify the final UI confirmation state.\n--------------------------------------------\n",
+    "Browser Automation Evaluation #{n0} (started {t0})\nApplication: {app} | Open tab: {tab}\nURL: {url}\nGoal: {task}.\nInitial DOM hint: key interactive control is {element} inside {window}.\nProceed step by step until the final confirmation state is visible.\n"
+  ],
+  "filler_templates": [
+    "[node {n0}] role=button name='Action-{n1}' bbox=({n2},{n3},{n4},{n5}) visible=true enabled=true",
+    "[node {n0}] role=row app={app} tab='{tab}' cells={count0} selected=false",
+    "[node {n0}] role=link href='{url}' text='Open {tab}' focusable=true",
+    "[node {n0}] role=textbox selector='{element}' window='{window}' editable=true",
+    "{t0} compositor frame_id={n0} app={app} paint_ms={ms0} dirty_rects={count0}",
+    "{t0} a11y_tree window='{window}' nodes={count0} pruned_bytes={n1} sync_ms={ms0}",
+    "{t0} browser_net url='{url}' status={status0} ttfb_ms={ms0} bytes={n0}",
+    "{t0} input_dispatch app={app} element='{element}' latency_ms={ms0} ok=true"
+  ],
+  "payload_templates": [
+    "q3-invoice-export-{n0} --filter status:approved --tab {tab}",
+    "Updated shipping confirmation for order #{n0} via {app} ({window})",
+    "Verified CI green on {tab}; ready to merge via {element}",
+    "Assigned high-priority triage label to open thread #{n0} in {app}"
+  ],
+  "compaction_summary_template": "{verb} GUI task in {app} ({url}, tab {tab}): {task}. So far: executed {tool_a}, {tool_b}, and {tool_c} targeting {element} inside {window}; intermediate screens progressed toward completion. Continuing from the latest screenshot."
+}

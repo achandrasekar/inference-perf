@@ -1,0 +1,72 @@
+# Vision-Driven Browser & GUI Agent — Append-Only + Periodic Context Compaction
+# Controlled A/B counterpart to vision-browser-gui-sliding.yaml: identical loop shape, token
+# distributions, resolutions, timing, stages, and seed — differing ONLY in memory policy
+# (append-only images with mid-loop/round context_compaction: 36,000 -> 10,000 tokens).
+# Recommended vLLM launch flag: --limit-mm-per-prompt image=32
+
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 128
+    seed: 202
+    theme_mix:
+      vision_browser_gui_agent: { weight: 1.0 }
+    shared_system_prompt_len: 1200
+    system_head_scope: theme
+    turns_per_session: { type: uniform, min: 3, max: 6 }
+    tool_loop_depth: { type: uniform, min: 4, max: 8 }
+    tool_catalog_size_per_agent: { type: fixed, mean: 8 }
+    parallel_tool_calls_per_step: { type: fixed, mean: 1 }
+    input_tokens_per_turn: { type: lognormal, min: 120, max: 1200, mean: 350, std_dev: 200 }
+    output_tokens_per_turn: { type: lognormal, min: 30, max: 400, mean: 120, std_dev: 60 }
+    tool_result_tokens: { type: lognormal, min: 250, max: 3500, mean: 1000, std_dev: 600 }
+    tool_call_latency_sec: "Uniform(0.5, 2.5)"
+    user_think_time_sec: "Uniform(0.5, 2.5)"
+    max_wait_ms: 15000
+    max_events_per_session: 96
+    bad_tool_call_handling: use_recorded
+    context_compaction:
+      trigger_tokens: { type: fixed, mean: 36000 }
+      target_tokens: { type: fixed, mean: 10000 }
+    multimodal:
+      image:
+        count: { type: fixed, mean: 1 }
+        representation: jpeg
+        resolutions:
+          - resolution: "720p"
+            weight: 0.60
+          - resolution: "1080p"
+            weight: 0.40
+      pin_resolution_per_session: true
+      attachment: user_followup
+
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 202
+  stages:
+    - concurrent_sessions: 4
+      duration: 300
+    - concurrent_sessions: 16
+      duration: 300
+    - concurrent_sessions: 32
+      duration: 300
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true

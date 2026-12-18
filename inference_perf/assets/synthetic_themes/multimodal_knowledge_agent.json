@@ -1,0 +1,200 @@
+{
+  "name": "multimodal_knowledge_agent",
+  "system_prompt": "You are an autonomous multimodal knowledge agent. Answer complex questions across web sources, multi-page PDF reports, financial or scientific charts, and multi-sheet spreadsheets. Use web search, document fetching, page rendering, crop-and-zoom inspection, OCR, table extraction, and calculation verification to cross-check visual evidence before synthesizing a concise, grounded answer with explicit page, figure, and source citations.",
+  "verbs": ["Analyze", "Verify", "Reconcile", "Extract", "Compare", "Synthesize"],
+  "entities": {
+    "topic": [
+      "the Q4 gross-margin bridge by region",
+      "the grid-scale battery LCOE trajectory through 2030",
+      "the wafer-yield variance across 3nm lots",
+      "the phase-3 Kaplan-Meier survival curve separation",
+      "the regional data-center power-usage effectiveness trend",
+      "the multi-year capital expenditure allocation by division"
+    ],
+    "document": [
+      "FY2025-annual-report.pdf",
+      "grid-storage-outlook-2026.pdf",
+      "fab-yield-audit-q3.pdf",
+      "clinical-efficacy-appendix.pdf",
+      "energy-transition-workbook.xlsx",
+      "datacenter-efficiency-deck.pdf"
+    ],
+    "document_b": [
+      "supplemental-tables-q4.xlsx",
+      "investor-briefing-slides.pdf",
+      "methodology-notes-v2.pdf",
+      "regional-breakdowns.csv",
+      "regulatory-filing-10k.pdf",
+      "errata-addendum.pdf"
+    ],
+    "chart": [
+      "Figure 4.2 stacked bar chart",
+      "Exhibit 11 scatter regression plot",
+      "Table 7B multi-year ledger",
+      "Chart 2.1 dual-axis time series",
+      "Appendix Plate 3 correlation heatmap",
+      "Sheet 'Summary' pivot table"
+    ],
+    "source": [
+      "sec-edgar-filings",
+      "public-research-archive",
+      "open-dataset-portal",
+      "earnings-slide-library",
+      "technical-standards-index",
+      "energy-economics-repository"
+    ],
+    "source_b": [
+      "regulatory-docket-mirror",
+      "academic-preprint-index",
+      "investor-relations-web",
+      "statistical-yearbook-portal",
+      "benchmark-appendix-store",
+      "clinical-registry-archive"
+    ],
+    "page": ["p.14", "p.27", "p.42", "p.63", "p.88", "p.105"],
+    "crop_box": [
+      "120,240,1380,920",
+      "80,160,1820,980",
+      "310,410,1490,1010",
+      "64,128,1240,860",
+      "200,300,1620,940",
+      "150,180,1760,1020"
+    ]
+  },
+  "tool_names": [
+    "web_search",
+    "fetch_document",
+    "render_page",
+    "crop_and_zoom",
+    "extract_ocr",
+    "extract_table",
+    "verify_calculation",
+    "synthesize_visual_qa"
+  ],
+  "tool_descriptions": {
+    "web_search": "Search public web and document repositories for a free-text query and return ranked hits with titles, URLs, document formats (PDF, XLSX, HTML), and short snippets. Use this as the first pass to locate primary filings, technical reports, slide decks, and supplemental workbooks relevant to the user's question before fetching and visually inspecting individual pages.",
+    "fetch_document": "Download a document (PDF report, slide deck, or spreadsheet workbook) from a named source or URL and return its page or sheet count, table of contents, and visual asset manifest. Use this once web_search identifies a primary document worth inspecting in full so you can target exact pages and exhibits with render_page or extract_table.",
+    "render_page": "Rasterize a specific page of a PDF/slide deck or sheet of a spreadsheet at high resolution (e.g., 1440x1024 or 1920x1080 PNG) so the vision encoder can inspect layouts, multi-series charts, footnotes, and annotations. Use this before crop_and_zoom when you need global page context to locate a specific chart, legend, or dense table.",
+    "crop_and_zoom": "Crop a rectangular bounding box (x1,y1,x2,y2) from a rendered document page and upscale it to crisp high resolution for fine-grained visual reading of axis ticks, stacked bar labels, small footnotes, or dense spreadsheet cells. Use this whenever a full-page render leaves chart labels, legends, or small numeric annotations ambiguous.",
+    "extract_ocr": "Run layout-aware OCR over a rendered page or cropped bounding box to return verbatim text blocks, axis labels, legend entries, and footnote strings with confidence scores. Use this alongside visual inspection to verify exact numeric strings, ticker symbols, or footnote qualifiers without misreading low-contrast characters.",
+    "extract_table": "Parse a structured multi-row table from a document page or spreadsheet worksheet into normalized rows, column headers, units, and footnote references. Use this when downstream calculations require exact row-by-row values across multiple years or cohorts rather than visual approximation from a chart.",
+    "verify_calculation": "Evaluate a numeric expression, percentage bridge, compound annual growth rate, or cross-table reconciliation over extracted figures and return the verified result alongside rounding diagnostics. Use this to confirm that sub-totals, deltas, and cross-document figures agree before writing the final visual QA response.",
+    "synthesize_visual_qa": "Produce and persist the final grounded multimodal QA answer summarizing the finding with explicit citations to document names, page numbers, figure or table labels, and web sources. Call this only once as the terminal step after all visual crops, OCR checks, table extractions, and numeric verifications are complete."
+  },
+  "tool_parameters": {
+    "web_search": {
+      "type": "object",
+      "properties": {
+        "query": {"type": "string", "description": "Free-text search query targeting reports, charts, or filings."},
+        "source": {"type": "string", "description": "Optional repository or archive scope."},
+        "top_k": {"type": "integer", "description": "Maximum number of hits to return."}
+      },
+      "required": ["query"]
+    },
+    "fetch_document": {
+      "type": "object",
+      "properties": {
+        "document": {"type": "string", "description": "Document filename or identifier to download."},
+        "source": {"type": "string", "description": "Source repository holding the document."}
+      },
+      "required": ["document", "source"]
+    },
+    "render_page": {
+      "type": "object",
+      "properties": {
+        "document": {"type": "string", "description": "Document filename to rasterize."},
+        "page": {"type": "string", "description": "Page identifier or sheet name (e.g. p.42)."},
+        "dpi": {"type": "integer", "description": "Render DPI (e.g. 150 or 220)."}
+      },
+      "required": ["document", "page"]
+    },
+    "crop_and_zoom": {
+      "type": "object",
+      "properties": {
+        "document": {"type": "string", "description": "Document filename containing the target visual region."},
+        "page": {"type": "string", "description": "Page identifier containing the chart or table."},
+        "crop_box": {"type": "string", "description": "Bounding box x1,y1,x2,y2 in page pixels."},
+        "scale": {"type": "integer", "description": "Upscaling factor (2 or 3)."}
+      },
+      "required": ["document", "page", "crop_box"]
+    },
+    "extract_ocr": {
+      "type": "object",
+      "properties": {
+        "document": {"type": "string", "description": "Document filename to OCR."},
+        "page": {"type": "string", "description": "Page identifier to OCR."},
+        "crop_box": {"type": "string", "description": "Optional bounding box x1,y1,x2,y2 restricting OCR."}
+      },
+      "required": ["document", "page"]
+    },
+    "extract_table": {
+      "type": "object",
+      "properties": {
+        "document": {"type": "string", "description": "Document or workbook filename."},
+        "page": {"type": "string", "description": "Page identifier or worksheet name."},
+        "chart": {"type": "string", "description": "Target table or exhibit caption to extract."}
+      },
+      "required": ["document", "page"]
+    },
+    "verify_calculation": {
+      "type": "object",
+      "properties": {
+        "topic": {"type": "string", "description": "Metric or bridge being reconciled."},
+        "formula": {"type": "string", "description": "Numeric expression or reconciliation check to evaluate."}
+      },
+      "required": ["topic", "formula"]
+    },
+    "synthesize_visual_qa": {
+      "type": "object",
+      "properties": {
+        "topic": {"type": "string", "description": "Research question addressed by the visual QA answer."},
+        "body": {
+          "type": "string",
+          "description": "Grounded visual QA narrative citing documents, pages, figures, and tables.",
+          "x-payload-tokens": 220
+        }
+      },
+      "required": ["topic", "body"]
+    }
+  },
+  "result_templates": {
+    "web_search": "web_search query={topic} source={source}: {count0} hits ({took_ms}ms)\n  1. {document} ({source}) — score={relevance_pct} — contains {chart} on {page}\n  2. {document_b} ({source_b}) — score={score_pct} — supplemental workbook & footnotes\n  3. HTML summary page — updated {t0} — references {topic}",
+    "fetch_document": "fetched {document} from {source} (pages={count0}, embedded_charts={count1}, tables={count2}, fetched_at={t0})\nTOC highlights:\n  - {page}: {chart} covering {topic}\n  - companion filing: {document_b}",
+    "render_page": "rendered {document} {page} -> PNG 1440x1024 ({n0} KB, render_ms={ms0})\nDetected visual regions:\n  - {chart} at bbox({crop_box})\n  - footnote block at bottom margin (3 lines, 8pt font)",
+    "crop_and_zoom": "cropped {document} {page} bbox({crop_box}) scale=2x -> PNG 1920x1080 ({n0} KB, latency_ms={ms0})\nLegend & axis preview: primary series={pct0}% baseline={n1} delta=+{n2}bps (captured {t0})",
+    "extract_ocr": "ocr {document} {page} bbox({crop_box}) confidence={pct0}% ({count0} text blocks, {ms0}ms):\n  HEADER: \"{chart} — {topic}\"\n  AXIS_Y: \"0%, 25%, 50%, 75%, 100%\"\n  NOTE_1: \"Restated values exclude one-time FX adjustment; see {document_b}.\"",
+    "extract_table": "extracted {chart} from {document} ({page}) [{count0} rows x 5 cols, {ms0}ms]:\n| Period | Baseline | Adjusted | Delta_bps | Coverage_pct |\n| Q1     | {n0}     | {n1}     | +{n2}     | {pct0}%      |\n| Q2     | {n3}     | {n4}     | +{n5}     | {pct1}%      |\nFootnote: reconciled against {document_b}.",
+    "verify_calculation": "verify_calculation topic={topic}: status=VERIFIED elapsed_ms={ms0}\n  computed_delta={n0} reported_chart_value={n0} variance=0.0%\n  cross_check: {document} ({page}) matches {document_b} within rounding tolerance ({pct0}% agreement)",
+    "synthesize_visual_qa": "visual_qa_saved topic={topic} citations={count0} exhibits_verified={count1} timestamp={t0} primary={document} ({page}, {chart})",
+    "default": "multimodal tool result for {topic}: document={document} {page} ({chart}) items={count0} latency_ms={ms0} at {t0}"
+  },
+  "objective_template": "{verb} {topic} using {document} ({page}, {chart}) and corroborating web sources in {source}: crop high-resolution visual details, extract structured table values, verify calculations, and cite every figure.",
+  "followup_templates": [
+    "Can you zoom into the footnote under {chart} on {page} of {document} and check whether {document_b} uses the same baseline?",
+    "Does the extracted table in {document} reconcile with the plotted bars in {chart} for {topic}?",
+    "Compare the figures from {source} against {source_b} and flag any restatement affecting {topic}.",
+    "Verify the period-over-period percentage change shown on {page} before finalizing the summary."
+  ],
+  "followup_connectives": ["Following up, ", "Also, ", "Next, ", "Before wrapping up, "],
+  "intro_doc_templates": [
+    "----- MULTIMODAL RESEARCH TASK #{n0} -----\nrequested: {t0}   queue: visual-document-qa\nquestion: {topic}\nattached_sources:\n  - {document} ({source}) — check {chart} on {page}\n  - {document_b} ({source_b}) — supplemental workbook for cross-checking\nrequirements:\n  1. Render and visually inspect {chart}; crop dense labels/footnotes if unclear.\n  2. Extract exact numeric rows and verify all YoY/QoQ deltas arithmetically.\n  3. Return a concise answer citing document, page, figure/table label, and source.\n-----------------------------------------\n",
+    "Visual QA Verification Ticket #{n0} (opened {t0})\nTarget metric: {topic}\nPrimary PDF/Workbook: {document} ({page}, {chart})\nSecondary source: {document_b} in {source_b}\nNote from requester: Earlier text-only extraction missed a footnote qualifier and misread\nthe dual-axis scale in {chart}. Render {page}, crop bbox({crop_box}), run OCR/table extraction,\nand reconcile both numbers before answering.\n"
+  ],
+  "filler_templates": [
+    "{t0} render_page doc={document} page={page} res=1440x1024 bytes={n0} ms={ms0}",
+    "{t0} crop_and_zoom doc={document} bbox={crop_box} scale=2x chart={chart} ms={ms0}",
+    "{t0} ocr_block page={page} confidence={pct0}% lines={count0} tokens={n1}",
+    "{t0} table_cell doc={document} exhibit={chart} row={n0} col={n1} val={n2}",
+    "{t0} web_search source={source} topic={topic} hits={count0} took_ms={took_ms}",
+    "{t0} reconcile primary={document} secondary={document_b} agreement={pct0}% delta={n0}",
+    "{t0} footnote_parse doc={document} page={page} restatement_flag=false chars={n0}",
+    "{t0} pdf_manifest doc={document_b} source={source_b} pages={count0} figures={count1}"
+  ],
+  "payload_templates": [
+    "Visual inspection of {chart} on {page} of {document} ({source}) confirms that {topic} improved by {n0} basis points across the reporting window, reaching {pct0}% on the adjusted basis. Cropping bbox({crop_box}) clarifies the dual-axis scale and footnote qualifier tying back to {document_b}.",
+    "Extracting the structured rows from {document} ({page}) and reconciling them against {document_b} ({source_b}) yields exact agreement within 0.1% rounding tolerance. The primary driver of {topic} appears in the top stacked series of {chart}, accounting for {pct0}% of the net movement.",
+    "Cross-checking OCR labels from bbox({crop_box}) on {page} against the companion table in {document_b} resolves the apparent discrepancy in {topic}: the plotted values in {chart} are normalized to the restated Q1 baseline ({n0}), whereas the unadjusted summary in {source} reports raw totals.",
+    "In summary, {topic} is directly supported by {chart} ({document}, {page}) and verified arithmetically against {document_b} ({source_b}). All {count0} reported sub-totals reconcile cleanly, with a verified coverage ratio of {pct0}% and no conflicting figures across cited sources."
+  ],
+  "compaction_summary_template": "{verb} {topic} across {document} ({page}, {chart}) and {document_b}. So far: ran {tool_a}, {tool_b}, and {tool_c}; inspected cropped chart regions and extracted partial table rows. Continuing verification and visual QA synthesis."
+}

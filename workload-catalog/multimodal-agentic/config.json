@@ -1,0 +1,82 @@
+{
+  "input_sequence_length": {
+    "min": 3540,
+    "max": 50789,
+    "mean": 26269.5,
+    "standard_deviation": 11362.4,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 74,
+    "max": 1193,
+    "mean": 109.7,
+    "standard_deviation": 100.9,
+    "distribution_type": "log_normal"
+  },
+  "number_of_turns": {
+    "min": 8,
+    "max": 45,
+    "mean": 30.7,
+    "standard_deviation": 10.8,
+    "distribution_type": "uniform"
+  },
+  "time_between_turns": {
+    "min": 0.5,
+    "max": 14.68,
+    "mean": 1.97,
+    "standard_deviation": 2.17,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 1200,
+    "max": 1200,
+    "mean": 1200.0,
+    "standard_deviation": 0.0,
+    "distribution_type": "fixed"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 151,
+    "max": 4272,
+    "mean": 1158.6,
+    "standard_deviation": 874.2,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "multimodal": {
+    "modalities": ["text", "image"],
+    "visual_token_estimator": "ceil(width * height / 784)",
+    "mean_text_tokens_per_call": 18721.3,
+    "mean_visual_tokens_per_call": 7548.2,
+    "images_per_step": {
+      "min": 0,
+      "max": 1,
+      "mean": 0.95
+    },
+    "retained_images_per_call": {
+      "min": 1,
+      "max": 4,
+      "mean": 3.8
+    },
+    "retained_image_window": 4,
+    "pin_resolution_per_session": true,
+    "resolutions": ["1280x720", "1920x1080", "1440x1024"],
+    "representations": ["jpeg", "png"]
+  },
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "Vision encoder batching",
+      "Chunked prefill",
+      "P/D disaggregation",
+      "KV cache offloading"
+    ],
+    "prefill_decode_ratio": 239.5,
+    "simulation_note": "Realized statistics computed from a 16-session offline simulation of inference-perf.yaml counting text tokens (whitespace tokenizer) plus resolution-derived visual tokens (28x28 spatial-merge ViT patches, 784 pixels/token) under max_retained_images=4.",
+    "slos": {
+      "ttft_p95_ms": 3500,
+      "ttft_p95_ms_justification": "Multimodal agentic steps combine high-resolution vision encoding (720p/1080p/1440x1024 screenshots or chart crops, ~1,176-2,645 visual tokens per image) with ~18.7k mean accumulated text context (~26.3k total prefill tokens), while still driving interactive browser/GUI loops where step responsiveness matters; 3500 ms at P95 bounds vision+prefill tail latency without requiring single-turn text-only TTFT.",
+      "itl_p99_ms": 100,
+      "itl_p99_ms_justification": "Matches the MLPerf server tier target (80-200 ms per token) for machine-consumed structured tool calls and short GUI action payloads (~110 mean output tokens) while protecting decode tail latency from head-of-line blocking by concurrent multimodal prefills."
+    }
+  }
+}

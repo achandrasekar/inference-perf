@@ -1,0 +1,50 @@
+# OSWorld / VisualWebArena Real Multimodal GUI Trajectory Replay
+# Replays recorded Observe-Reason-Act desktop/browser trajectories via agent_trajectory_replay.
+
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/osworld
+    format: multimodal_gui
+    num_dataset_entries: 112
+    use_static_model: true
+    static_model_name: Qwen/Qwen2.5-VL-72B-Instruct
+    image_retention_window: 3
+    synthesize_missing_images: true
+    default_synthetic_image_width: 1920
+    default_synthetic_image_height: 1080
+    default_step_wait_ms: 1200
+    max_wait_ms: 10000
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      num_sessions: 16
+    - concurrent_sessions: 16
+      num_sessions: 32
+    - concurrent_sessions: 32
+      num_sessions: 64
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
