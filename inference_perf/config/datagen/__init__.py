@@ -31,6 +31,8 @@ from inference_perf.config.datagen.multimodal import (
     WeightedVideoProfile,
 )
 from inference_perf.config.datagen.replay import (
+    AgentTrajectoryFormat,
+    AgentTrajectoryReplayConfig,
     ConversationReplayConfig,
     OTelTraceReplayConfig,
     SessionReplayConfig,
@@ -38,6 +40,7 @@ from inference_perf.config.datagen.replay import (
     SyntheticAgenticImageAttachment,
     SyntheticAgenticMultimodalConfig,
     SystemHeadScope,
+    ToolImageAttachment,
     TraceConfig,
     TraceFormat,
     TraceLabTraceReplayConfig,
@@ -46,6 +49,8 @@ from inference_perf.config.datagen.replay import (
 from inference_perf.config.datagen.visionarena import VisionArenaConfig
 
 __all__ = [
+    "AgentTrajectoryFormat",
+    "AgentTrajectoryReplayConfig",
     "AnyResolution",
     "AudioDatagenConfig",
     "ConversationReplayConfig",
@@ -64,6 +69,7 @@ __all__ = [
     "SyntheticAgenticMultimodalConfig",
     "SyntheticMultimodalDatagenConfig",
     "SystemHeadScope",
+    "ToolImageAttachment",
     "TraceConfig",
     "TraceFormat",
     "TraceLabTraceReplayConfig",

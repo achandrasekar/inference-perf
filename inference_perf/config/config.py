@@ -50,6 +50,7 @@ _SESSION_REPLAY_CONFIG_FIELDS = {
     DataGenType.OTelTraceReplay: "otel_trace_replay",
     DataGenType.WekaTraceReplay: "weka_trace_replay",
     DataGenType.SyntheticAgentic: "synthetic_agentic",
+    DataGenType.AgentTrajectoryReplay: "agent_trajectory_replay",
 }
 
 
@@ -176,6 +177,7 @@ class Config(StrictBaseModel):
             DataGenType.WekaTraceReplay,
             DataGenType.TraceLabTraceReplay,
             DataGenType.SyntheticAgentic,
+            DataGenType.AgentTrajectoryReplay,
         ):
             if self.load.type != LoadType.TRACE_SESSION_REPLAY:
                 raise ValueError(

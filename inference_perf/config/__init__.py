@@ -43,6 +43,8 @@ from inference_perf.config.client.server_metrics import PrometheusClientConfig
 from inference_perf.config.common import Distribution, DistributionType
 from inference_perf.config.config import Config, deep_merge, read_config
 from inference_perf.config.datagen import (
+    AgentTrajectoryFormat,
+    AgentTrajectoryReplayConfig,
     AnyResolution,
     AudioDatagenConfig,
     ConversationReplayConfig,
@@ -60,6 +62,7 @@ from inference_perf.config.datagen import (
     SyntheticAgenticMultimodalConfig,
     SyntheticMultimodalDatagenConfig,
     SystemHeadScope,
+    ToolImageAttachment,
     TraceConfig,
     TraceFormat,
     TraceLabTraceReplayConfig,
@@ -106,6 +109,8 @@ from inference_perf.config.reportgen import (
 from inference_perf.config.utils import CustomTokenizerConfig
 
 __all__ = [
+    "AgentTrajectoryFormat",
+    "AgentTrajectoryReplayConfig",
     "AnyResolution",
     "APIConfig",
     "APIType",
@@ -167,6 +172,7 @@ __all__ = [
     "SyntheticAgenticMultimodalConfig",
     "SyntheticMultimodalDatagenConfig",
     "SystemHeadScope",
+    "ToolImageAttachment",
     "TraceConfig",
     "TraceFormat",
     "TraceLabTraceReplayConfig",

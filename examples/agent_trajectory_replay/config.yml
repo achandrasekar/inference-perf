@@ -1,0 +1,31 @@
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 1000
+  stages:
+    - num_sessions: 32
+      concurrent_sessions: 8
+    - num_sessions: 64
+      concurrent_sessions: 16
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-72B-Instruct
+  base_url: http://localhost:8000
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/agent_trajectories
+    format: auto
+    num_dataset_entries: 64
+    use_static_model: true
+    static_model_name: Qwen/Qwen2.5-72B-Instruct
+    default_step_wait_ms: 1000
+    max_wait_ms: 15000
+    image_retention_window: 4
+    synthesize_missing_images: true
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
