@@ -1,0 +1,54 @@
+# tau-bench / tau2 / tau3 real trajectory replay profile: replays exported
+# OpenAI Chat message trajectories from ./traces/tau_trajectories with 4-way
+# synchronous pass^k parallel attempt fan-out sharing the byte-identical root
+# prefix. For zero-setup HuggingFace replay of TAU2 traces, see the
+# otel_trace_replay TAU2 filter recipe in workload-catalog/knowledge-work/README.md.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 8
+      session_rate: 1.0
+      num_sessions: 32
+      max_stage_duration: 1800
+    - concurrent_sessions: 16
+      session_rate: 1.5
+      num_sessions: 64
+      max_stage_duration: 1800
+    - concurrent_sessions: 32
+      session_rate: 1.5
+      num_sessions: 128
+      max_stage_duration: 1800
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: agent_trajectory_replay
+  agent_trajectory_replay:
+    trace_directory: ./traces/tau_trajectories
+    format: openai_messages
+    num_dataset_entries: 224
+    use_static_model: true
+    static_model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+    attempts_per_session: 4
+    default_step_wait_ms: 4000
+    max_wait_ms: 20000
+    bad_tool_call_handling: use_recorded
+    truncated_output_handling: use_recorded
+    seed: 42
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

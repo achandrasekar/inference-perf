@@ -1,0 +1,718 @@
+{
+  "name": "enterprise_knowledge_work",
+  "system_prompt": "You are an expert enterprise knowledge-work, policy-compliance, and operations assistant. You resolve complex multi-turn requests across unstructured corporate policy knowledge bases, spreadsheets, legal and financial documents, presentation decks, email threads, and customer account ticket systems. Retrieve and cross-check authoritative policy articles and account records before making calculations, drafting deliverables, or applying account adjustments; ground every decision in cited policy clauses and verified workbook figures.",
+  "verbs": [
+    "Prepare",
+    "Audit",
+    "Reconcile",
+    "Analyze",
+    "Draft",
+    "Resolve"
+  ],
+  "entities": {
+    "case_topic": [
+      "Q4 enterprise billing adjustment",
+      "cross-border data processing addendum",
+      "tier-1 itinerary rebooking waiver",
+      "annual operating budget variance review",
+      "commercial insurance claim dispute",
+      "enterprise subscription downgrade and proration"
+    ],
+    "department": [
+      "finance-ops",
+      "legal-compliance",
+      "customer-operations",
+      "revenue-accounting",
+      "risk-advisory",
+      "procurement-office"
+    ],
+    "kb_doc": [
+      "POL-402-Refund-and-Credit-Matrix.md",
+      "KB-718-Tiered-Waiver-Rules.md",
+      "DPA-Standard-Clauses-2026.pdf",
+      "FIN-905-Revenue-Recognition-Guide.md",
+      "OPS-311-Escalation-Procedures.md",
+      "LEGAL-204-Liability-Cap-Schedule.md"
+    ],
+    "kb_doc_b": [
+      "KB-119-Regional-Tax-Exceptions.md",
+      "POL-509-SLA-Credit-Calculation.md",
+      "FIN-612-FX-Hedging-Policy.md",
+      "OPS-440-Identity-Verification.md",
+      "LEGAL-318-Renewal-Notice-Windows.md",
+      "KB-832-Partner-Discount-Limits.md"
+    ],
+    "workbook": [
+      "q4_variance_model.xlsx",
+      "customer_credit_schedule.xlsx",
+      "contract_redline_v3.docx",
+      "board_review_deck.pptx",
+      "claim_audit_ledger.xlsx",
+      "proration_calculator.xlsx"
+    ],
+    "account_id": [
+      "ACCT-78412",
+      "ACCT-51904",
+      "ACCT-90328",
+      "ACCT-64175",
+      "ACCT-33290",
+      "ACCT-85741"
+    ],
+    "case_id": [
+      "CASE-2026-4418",
+      "CASE-2026-7102",
+      "CASE-2026-5930",
+      "CASE-2026-8821",
+      "CASE-2026-3194",
+      "CASE-2026-6645"
+    ],
+    "jurisdiction": [
+      "US-NY",
+      "EU-DE",
+      "UK-LON",
+      "US-CA",
+      "APAC-SG",
+      "CA-ON"
+    ]
+  },
+  "tool_names": [
+    "kb_search_policies",
+    "kb_read_article",
+    "kb_compare_revisions",
+    "kb_lookup_clause_citations",
+    "spreadsheet_read_range",
+    "spreadsheet_update_cells",
+    "spreadsheet_audit_formulas",
+    "spreadsheet_summarize_pivot",
+    "document_read_section",
+    "document_write_draft",
+    "document_compare_redlines",
+    "document_add_review_comment",
+    "presentation_read_outline",
+    "presentation_update_slide",
+    "presentation_export_notes",
+    "ticket_get_case",
+    "ticket_update_case",
+    "ticket_search_related_cases",
+    "ticket_escalate_to_specialist",
+    "account_get_profile",
+    "account_apply_adjustment",
+    "account_list_billing_history",
+    "account_check_entitlements",
+    "finance_run_reconciliation",
+    "finance_compute_fx_adjustment",
+    "finance_lookup_tax_rule",
+    "compliance_check_clause",
+    "compliance_check_retention_rule",
+    "legal_check_contract_schedule",
+    "mail_search_correspondence",
+    "mail_draft_resolution_reply",
+    "workspace_capture_view"
+  ],
+  "tool_descriptions": {
+    "kb_search_policies": "Run a hybrid semantic and keyword search across the enterprise knowledge base (700+ policy manuals, regional exception addenda, and operational SOPs) and return ranked policy hits with document IDs, effective dates, and relevance scores. Use this first whenever a customer case, financial adjustment, or legal review depends on corporate policy rules.",
+    "kb_read_article": "Retrieve the full text and clause numbering of a specific policy or knowledge-base document identified by kb_search_policies. Always read the authoritative article in full before citing eligibility limits, waiver exceptions, or notice windows so subtle carve-outs and jurisdiction overrides are not missed.",
+    "kb_compare_revisions": "Compare the current effective revision of a policy document against its prior version to verify whether threshold limits, notice periods, or regional carve-outs changed before the customer's contract date.",
+    "kb_lookup_clause_citations": "Resolve cross-referenced policy clauses and dependent regional addenda cited inside a primary KB document so secondary exceptions are checked before issuing a ruling.",
+    "spreadsheet_read_range": "Read a named sheet and cell range from an enterprise spreadsheet workbook, returning tabular row values, formula references, and summary totals. Use this to inspect budget models, billing schedules, proration worksheets, or claim ledgers before proposing or writing numerical updates.",
+    "spreadsheet_update_cells": "Write updated numerical values, reconciled formulas, or audit annotations to a target range in a spreadsheet workbook and recalculate dependent summary cells. Call this only after spreadsheet_read_range and finance_run_reconciliation confirm the exact adjustment figures and policy basis.",
+    "spreadsheet_audit_formulas": "Inspect formula dependencies, circular-reference warnings, and rounding tolerances across a spreadsheet workbook to verify model integrity prior to executive distribution.",
+    "spreadsheet_summarize_pivot": "Aggregate grouped totals, variance percentages, and exception counts from a named pivot table in an enterprise spreadsheet workbook.",
+    "document_read_section": "Read a numbered section or clause block from a Word document or PDF contract artifact, returning paragraph text, tracked-change metadata, and cross-referenced exhibits. Use this to audit legal addenda, SLA schedules, and executive memos before drafting redlines or policy responses.",
+    "document_write_draft": "Draft or update a structured enterprise deliverable — such as a legal redline memo, financial variance brief, or executive resolution report — with inline policy citations and reconciled tables. Use this once supporting KB articles, spreadsheet numbers, and compliance checks have been verified.",
+    "document_compare_redlines": "Diff two tracked-change revisions of a contract or executive memorandum and summarize inserted, deleted, and contested clause language by section.",
+    "document_add_review_comment": "Insert an anchored margin comment on a specific section of a contract or policy memo citing governing KB clauses and required stakeholder sign-offs.",
+    "presentation_read_outline": "Extract slide titles, bullet hierarchies, and embedded chart callouts from an executive presentation deck so figures can be reconciled against underlying spreadsheets.",
+    "presentation_update_slide": "Update slide title, bullet narrative, and KPI summary callouts on a specified slide of an executive presentation deck. Use this after verifying underlying workbook metrics and document conclusions so the slide deck stays synchronized with the source models.",
+    "presentation_export_notes": "Export speaker notes and appendix citations from a presentation deck to verify executive talking points match audited policy references.",
+    "ticket_get_case": "Retrieve the full support or operations case record for a case identifier, including customer inquiry history, prior specialist notes, SLA timers, and attached file references. Use this at the beginning of a multi-turn customer or back-office workflow to establish complete prior context.",
+    "ticket_update_case": "Append an internal compliance audit note, resolution code, and cited policy references to a support or operations case ticket. Call this once the customer inquiry or back-office review reaches a verified milestone or final resolution.",
+    "ticket_search_related_cases": "Search historical closed and open cases for the same customer account or topic to detect prior one-time waivers, repeat escalations, or precedent rulings.",
+    "ticket_escalate_to_specialist": "Route a complex case requiring manual legal, tax, or risk sign-off to the designated departmental specialist queue with a structured handoff brief.",
+    "account_get_profile": "Retrieve a structured JSON profile for a customer or enterprise account including account tier, tenure, jurisdiction, SLA compliance percentage, and count of open cases. Use this alongside kb_read_article to check tier-dependent eligibility rules and regional policy carve-outs.",
+    "account_apply_adjustment": "Apply an authorized financial credit, fee waiver, rebooking exception, or subscription proration adjustment to a customer account. Because this is a state-mutating financial action, call it only after account_get_profile, kb_read_article, and compliance_check_clause confirm policy eligibility.",
+    "account_list_billing_history": "List recent invoices, credit memos, payment statuses, and fee adjustments posted to a customer account over the requested billing periods.",
+    "account_check_entitlements": "Inspect contractual SLA guarantees, waiver allowances, and regional support entitlements active on a customer account as a structured JSON payload.",
+    "finance_run_reconciliation": "Execute a deterministic financial variance, proration, or multi-period ledger reconciliation against a named workbook and account identifier, returning computed deltas and match percentages. Use this to verify numerical accuracy prior to updating spreadsheets or applying account credits.",
+    "finance_compute_fx_adjustment": "Compute multi-currency exchange-rate adjustments and hedging variance impacts for a cross-border billing case under the governing regional FX policy.",
+    "finance_lookup_tax_rule": "Look up regional VAT, GST, or sales-tax credit adjustment rules for a legal jurisdiction so billing credits comply with local tax reporting obligations.",
+    "compliance_check_clause": "Validate a proposed account action, contract redline, or exception waiver against a cited policy document and legal jurisdiction, returning a structured JSON compliance verdict with match score and required disclosure count. Always call this before finalizing regulated deliverables or financial adjustments.",
+    "compliance_check_retention_rule": "Verify data-retention, audit-trail archiving, and privacy disclosure requirements for a department and jurisdiction before closing a regulated case.",
+    "legal_check_contract_schedule": "Inspect master services agreement liability caps, renewal notice windows, and custom order-form overrides linked to a customer account.",
+    "mail_search_correspondence": "Search prior email correspondence linked to a customer account or case ID to verify written customer requests, approval timestamps, and attached statements.",
+    "mail_draft_resolution_reply": "Draft a customer-facing or executive resolution email explaining the policy-grounded outcome, reconciled figures, and next steps for review before sending.",
+    "workspace_capture_view": "Capture and inspect the current rendered layout of an open office document, spreadsheet pivot table, or slide deck view to verify visual formatting, table alignment, and chart legibility before delivering the finished artifact."
+  },
+  "tool_parameters": {
+    "kb_search_policies": {
+      "type": "object",
+      "properties": {
+        "case_topic": {
+          "type": "string",
+          "description": "Topic or policy question to search in the enterprise KB."
+        },
+        "department": {
+          "type": "string",
+          "description": "Department policy namespace to prioritize."
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "Number of ranked policy documents to return."
+        }
+      },
+      "required": ["case_topic", "department"]
+    },
+    "kb_read_article": {
+      "type": "object",
+      "properties": {
+        "kb_doc": {
+          "type": "string",
+          "description": "Policy or KB document filename to read."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Jurisdiction filter for regional addenda."
+        }
+      },
+      "required": ["kb_doc", "jurisdiction"]
+    },
+    "kb_compare_revisions": {
+      "type": "object",
+      "properties": {
+        "kb_doc": {
+          "type": "string",
+          "description": "Primary policy document to compare across revisions."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Jurisdiction scope for revision comparison."
+        }
+      },
+      "required": ["kb_doc", "jurisdiction"]
+    },
+    "kb_lookup_clause_citations": {
+      "type": "object",
+      "properties": {
+        "kb_doc": {
+          "type": "string",
+          "description": "Primary policy document containing cross-references."
+        },
+        "kb_doc_b": {
+          "type": "string",
+          "description": "Referenced addendum or companion policy document."
+        }
+      },
+      "required": ["kb_doc", "kb_doc_b"]
+    },
+    "spreadsheet_read_range": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Workbook filename to inspect."
+        },
+        "sheet": {
+          "type": "string",
+          "enum": ["Summary", "Ledger", "Adjustments", "Assumptions"],
+          "description": "Worksheet tab name."
+        }
+      },
+      "required": ["workbook", "sheet"]
+    },
+    "spreadsheet_update_cells": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Workbook filename to update."
+        },
+        "sheet": {
+          "type": "string",
+          "enum": ["Summary", "Ledger", "Adjustments"],
+          "description": "Worksheet tab to edit."
+        },
+        "content": {
+          "type": "string",
+          "description": "Structured cell updates, formulas, and reconciliation notes.",
+          "x-payload-tokens": 160
+        }
+      },
+      "required": ["workbook", "sheet", "content"]
+    },
+    "spreadsheet_audit_formulas": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Spreadsheet workbook to audit."
+        },
+        "department": {
+          "type": "string",
+          "description": "Owning finance or operations department."
+        }
+      },
+      "required": ["workbook", "department"]
+    },
+    "spreadsheet_summarize_pivot": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Workbook containing the pivot table."
+        },
+        "account_id": {
+          "type": "string",
+          "description": "Account filter applied to pivot aggregation."
+        }
+      },
+      "required": ["workbook", "account_id"]
+    },
+    "document_read_section": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Document or contract filename to read."
+        },
+        "section_index": {
+          "type": "integer",
+          "description": "Section number to retrieve."
+        }
+      },
+      "required": ["workbook", "section_index"]
+    },
+    "document_write_draft": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Target deliverable document filename."
+        },
+        "case_topic": {
+          "type": "string",
+          "description": "Subject of the deliverable memo or contract draft."
+        },
+        "body": {
+          "type": "string",
+          "description": "Drafted deliverable content with inline citations and tables.",
+          "x-payload-tokens": 260
+        }
+      },
+      "required": ["workbook", "case_topic", "body"]
+    },
+    "document_compare_redlines": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Redlined document filename."
+        },
+        "kb_doc": {
+          "type": "string",
+          "description": "Baseline policy or clause standard."
+        }
+      },
+      "required": ["workbook", "kb_doc"]
+    },
+    "document_add_review_comment": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Document filename receiving the comment."
+        },
+        "case_id": {
+          "type": "string",
+          "description": "Linked case identifier."
+        },
+        "body": {
+          "type": "string",
+          "description": "Anchored review comment citing governing clauses.",
+          "x-payload-tokens": 120
+        }
+      },
+      "required": ["workbook", "case_id", "body"]
+    },
+    "presentation_read_outline": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Presentation deck filename."
+        },
+        "department": {
+          "type": "string",
+          "description": "Audience department for the deck."
+        }
+      },
+      "required": ["workbook", "department"]
+    },
+    "presentation_update_slide": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Presentation deck filename."
+        },
+        "slide_number": {
+          "type": "integer",
+          "description": "1-based slide index to edit."
+        },
+        "text": {
+          "type": "string",
+          "description": "Updated slide bullets and executive KPI narrative.",
+          "x-payload-tokens": 140
+        }
+      },
+      "required": ["workbook", "slide_number", "text"]
+    },
+    "presentation_export_notes": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Presentation deck filename."
+        },
+        "case_id": {
+          "type": "string",
+          "description": "Case identifier referenced in appendix citations."
+        }
+      },
+      "required": ["workbook", "case_id"]
+    },
+    "ticket_get_case": {
+      "type": "object",
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "description": "Support or operations case identifier."
+        },
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        }
+      },
+      "required": ["case_id", "account_id"]
+    },
+    "ticket_update_case": {
+      "type": "object",
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "description": "Case identifier to update."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Investigating", "Pending Customer", "Approved", "Resolved"],
+          "description": "Updated case workflow status."
+        },
+        "body": {
+          "type": "string",
+          "description": "Audit resolution notes and policy citations.",
+          "x-payload-tokens": 120
+        }
+      },
+      "required": ["case_id", "status", "body"]
+    },
+    "ticket_search_related_cases": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "case_topic": {
+          "type": "string",
+          "description": "Case topic or waiver category to match."
+        }
+      },
+      "required": ["account_id", "case_topic"]
+    },
+    "ticket_escalate_to_specialist": {
+      "type": "object",
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "description": "Case identifier to escalate."
+        },
+        "department": {
+          "type": "string",
+          "description": "Destination specialist department."
+        },
+        "body": {
+          "type": "string",
+          "description": "Structured specialist escalation brief.",
+          "x-payload-tokens": 120
+        }
+      },
+      "required": ["case_id", "department", "body"]
+    },
+    "account_get_profile": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Jurisdiction code for contract entitlements."
+        }
+      },
+      "required": ["account_id", "jurisdiction"]
+    },
+    "account_apply_adjustment": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Target customer account identifier."
+        },
+        "case_id": {
+          "type": "string",
+          "description": "Authorizing case identifier."
+        },
+        "adjustment_type": {
+          "type": "string",
+          "enum": ["billing_credit", "waiver", "proration", "rebooking"],
+          "description": "Category of policy-verified account adjustment."
+        }
+      },
+      "required": ["account_id", "case_id", "adjustment_type"]
+    },
+    "account_list_billing_history": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "periods": {
+          "type": "integer",
+          "description": "Number of recent billing periods to inspect."
+        }
+      },
+      "required": ["account_id", "periods"]
+    },
+    "account_check_entitlements": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Jurisdiction code for regional entitlement terms."
+        }
+      },
+      "required": ["account_id", "jurisdiction"]
+    },
+    "finance_run_reconciliation": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Financial workbook to reconcile."
+        },
+        "account_id": {
+          "type": "string",
+          "description": "Account identifier included in the ledger scope."
+        }
+      },
+      "required": ["workbook", "account_id"]
+    },
+    "finance_compute_fx_adjustment": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Regional currency jurisdiction."
+        }
+      },
+      "required": ["account_id", "jurisdiction"]
+    },
+    "finance_lookup_tax_rule": {
+      "type": "object",
+      "properties": {
+        "jurisdiction": {
+          "type": "string",
+          "description": "Tax jurisdiction code."
+        },
+        "kb_doc_b": {
+          "type": "string",
+          "description": "Regional tax exception addendum reference."
+        }
+      },
+      "required": ["jurisdiction", "kb_doc_b"]
+    },
+    "compliance_check_clause": {
+      "type": "object",
+      "properties": {
+        "kb_doc": {
+          "type": "string",
+          "description": "Governing policy document to validate against."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Legal or regulatory jurisdiction code."
+        },
+        "case_id": {
+          "type": "string",
+          "description": "Case identifier under review."
+        }
+      },
+      "required": ["kb_doc", "jurisdiction", "case_id"]
+    },
+    "compliance_check_retention_rule": {
+      "type": "object",
+      "properties": {
+        "department": {
+          "type": "string",
+          "description": "Department subject to retention controls."
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Regulatory jurisdiction code."
+        }
+      },
+      "required": ["department", "jurisdiction"]
+    },
+    "legal_check_contract_schedule": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "kb_doc": {
+          "type": "string",
+          "description": "Standard liability or addendum schedule reference."
+        }
+      },
+      "required": ["account_id", "kb_doc"]
+    },
+    "mail_search_correspondence": {
+      "type": "object",
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "description": "Case identifier referenced in email correspondence."
+        },
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        }
+      },
+      "required": ["case_id", "account_id"]
+    },
+    "mail_draft_resolution_reply": {
+      "type": "object",
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "description": "Case identifier for the reply thread."
+        },
+        "account_id": {
+          "type": "string",
+          "description": "Customer account identifier."
+        },
+        "body": {
+          "type": "string",
+          "description": "Drafted resolution email citing policy clauses and reconciled figures.",
+          "x-payload-tokens": 160
+        }
+      },
+      "required": ["case_id", "account_id", "body"]
+    },
+    "workspace_capture_view": {
+      "type": "object",
+      "properties": {
+        "workbook": {
+          "type": "string",
+          "description": "Active office document or spreadsheet filename to capture."
+        },
+        "view_mode": {
+          "type": "string",
+          "enum": ["page_layout", "sheet_grid", "slide_sorter"],
+          "description": "Desktop viewport layout mode."
+        }
+      },
+      "required": ["workbook", "view_mode"]
+    }
+  },
+  "result_templates": {
+    "kb_search_policies": "kb_search_policies query={case_topic} dept={department} hits={count0} latency_ms={ms0}\n  1. {kb_doc}  [score={pct0}%]  effective=2026-01-15  jurisdiction={jurisdiction}\n  2. {kb_doc_b}  [score={pct1}%]  effective=2025-11-01  jurisdiction=GLOBAL",
+    "kb_read_article": "kb_read_article doc={kb_doc} jurisdiction={jurisdiction} sections={count0} updated={t0}\n---\nSection 3.2 Eligibility & Exceptions:\nRequests covering {case_topic} under {department} require account tenure verification,\nledger reconciliation against {workbook}, and cross-reference to {kb_doc_b} when\nadjustments exceed standard automated thresholds. Cite clause 3.2(b) in the case record.\n---",
+    "kb_compare_revisions": "kb_compare_revisions doc={kb_doc} jurisdiction={jurisdiction} changed_clauses={count0} status={status0}\n  - Clause 3.2(b): threshold updated effective 2026-01-15; cross-ref {kb_doc_b} retained.",
+    "kb_lookup_clause_citations": "kb_lookup_clause_citations primary={kb_doc} addendum={kb_doc_b} links={count0} latency_ms={ms0}\n  - {kb_doc}#3.2(b) -> {kb_doc_b}#1.4 ({jurisdiction} carve-out active)",
+    "spreadsheet_read_range": "spreadsheet_read_range file={workbook} rows={count0} status={status0}\n| row | account | period | planned | actual | variance_pct |\n| {n0} | {account_id} | Q4-2026 | {n1} | {n2} | {err_pct}% |\n| {n3} | {account_id} | Q3-2026 | {n4} | {n5} | {err_pct}% |",
+    "spreadsheet_update_cells": "spreadsheet_update_cells file={workbook} cells_updated={count0} recalc_status=OK formulas_valid=true latency_ms={ms0} at={t0}",
+    "spreadsheet_audit_formulas": "spreadsheet_audit_formulas file={workbook} dept={department} formulas_checked={count0} circular_refs=0 match_pct={pct0}% status={status0}",
+    "spreadsheet_summarize_pivot": "spreadsheet_summarize_pivot file={workbook} account={account_id} groups={count0} reconciled_pct={pct0}% variance_items={count1} as_of={t0}",
+    "document_read_section": "document_read_section file={workbook} words={count0} last_edited={t0}\nClause 4.{n0} ({jurisdiction}): Party obligations governing {case_topic} are subject\nto the liability schedule in {kb_doc} and supplemental disclosure rules in {kb_doc_b}.\nTracked revisions pending sign-off by {department}: {count1}.",
+    "document_write_draft": "document_write_draft file={workbook} case_topic={case_topic} words_written={count0} citations={count1} revision=v{n0} saved_at={t0}",
+    "document_compare_redlines": "document_compare_redlines file={workbook} baseline={kb_doc} insertions={count0} deletions={count1} open_conflicts=0 compared_at={t0}",
+    "document_add_review_comment": "document_add_review_comment file={workbook} case={case_id} comment_id=REV-{n0} status={status0} added_at={t0}",
+    "presentation_read_outline": "presentation_read_outline deck={workbook} dept={department} slides={count0} charts={count1} updated={t0}",
+    "presentation_update_slide": "presentation_update_slide deck={workbook} slide={n0} elements_updated={count0} layout_check=PASS at={t0}",
+    "presentation_export_notes": "presentation_export_notes deck={workbook} case={case_id} notes_slides={count0} citations={count1} exported_at={t0}",
+    "ticket_get_case": "ticket_get_case id={case_id} account={account_id} dept={department} sla_remaining_min={count0}\n  opened: {t0}  jurisdiction: {jurisdiction}  topic: {case_topic}\n  notes: Customer requested policy review referencing {kb_doc} and attached {workbook}.",
+    "ticket_update_case": "ticket_update_case id={case_id} status={status0} audit_entry=AUD-{n0} citations={count0} updated_at={t0}",
+    "ticket_search_related_cases": "ticket_search_related_cases account={account_id} topic={case_topic} matches={count0} latency_ms={ms0}\n  - CASE-PRIOR-{n0} [Resolved] policy={kb_doc} jurisdiction={jurisdiction}",
+    "ticket_escalate_to_specialist": "ticket_escalate_to_specialist id={case_id} dept={department} queue_id=ESC-{n0} status={status0} routed_at={t0}",
+    "account_get_profile": "{{\"account_id\": \"{account_id}\", \"case_id\": \"{case_id}\", \"department\": \"{department}\", \"jurisdiction\": \"{jurisdiction}\", \"tier\": \"enterprise\", \"tenure_months\": {count0}, \"sla_compliance_pct\": {pct0}, \"open_cases\": {count1}, \"http_status\": {status0}, \"as_of\": \"{t0}\"}}",
+    "account_apply_adjustment": "account_apply_adjustment account={account_id} case={case_id} txn_id=ADJ-{n0} status={status0} ledger_posted=true at={t0}",
+    "account_list_billing_history": "account_list_billing_history account={account_id} entries={count0} status={status0}\n  - INV-{n0} settled_pct={pct0}% jurisdiction={jurisdiction} posted={t0}",
+    "account_check_entitlements": "{{\"account_id\": \"{account_id}\", \"jurisdiction\": \"{jurisdiction}\", \"waiver_quota_remaining\": {count0}, \"sla_target_pct\": {pct0}, \"http_status\": {status0}, \"verified_at\": \"{t0}\"}}",
+    "finance_run_reconciliation": "finance_run_reconciliation file={workbook} account={account_id} rows_checked={count0} matched_pct={pct0}% variance_items={count1} elapsed_ms={ms0}",
+    "finance_compute_fx_adjustment": "finance_compute_fx_adjustment account={account_id} jurisdiction={jurisdiction} delta_bps={n0} hedged_pct={pct0}% computed_at={t0}",
+    "finance_lookup_tax_rule": "finance_lookup_tax_rule jurisdiction={jurisdiction} ref={kb_doc_b} credit_taxable=true rule_id=TAX-{n0} latency_ms={ms0}",
+    "compliance_check_clause": "{{\"policy_doc\": \"{kb_doc}\", \"jurisdiction\": \"{jurisdiction}\", \"case_id\": \"{case_id}\", \"status\": \"approved_with_disclosure\", \"match_score_pct\": {pct0}, \"citations\": {count0}, \"elapsed_ms\": {ms0}, \"checked_at\": \"{t0}\"}}",
+    "compliance_check_retention_rule": "{{\"department\": \"{department}\", \"jurisdiction\": \"{jurisdiction}\", \"retention_years\": {count0}, \"audit_required\": true, \"compliance_pct\": {pct0}, \"checked_at\": \"{t0}\"}}",
+    "legal_check_contract_schedule": "legal_check_contract_schedule account={account_id} schedule={kb_doc} overrides={count0} notice_days={n0} status={status0} checked_at={t0}",
+    "mail_search_correspondence": "mail_search_correspondence case={case_id} account={account_id} threads={count0} latency_ms={ms0}\n  1. MAIL-{n0} subject=Re: {case_id} {case_topic} received={t0}",
+    "mail_draft_resolution_reply": "mail_draft_resolution_reply case={case_id} account={account_id} draft_id=DRF-{n0} status={status0} saved_at={t0}",
+    "workspace_capture_view": "workspace_capture_view file={workbook} viewport=1280x720 dpi=96 elements_visible={count0} overflow_warnings=0 captured_at={t0}",
+    "default": "knowledge_work_result entity={entity} status={status0} items={count0} latency_ms={ms0} at={t0}"
+  },
+  "objective_template": "{verb} the {case_topic} for {account_id} ({case_id}) in {department}: verify governing rules in {kb_doc} and {kb_doc_b} for {jurisdiction}, reconcile {workbook}, and deliver a cited resolution.",
+  "followup_templates": [
+    "does {kb_doc_b} introduce any regional exception for {jurisdiction} that overrides {kb_doc}?",
+    "can you double-check the updated totals in {workbook} for {account_id} before we close {case_id}?",
+    "what disclosures must be included in the final deliverable for {department}?",
+    "if the customer disputes the proration formula, which clause of {kb_doc} governs the appeal?"
+  ],
+  "followup_connectives": [
+    "Following up, ",
+    "Also, ",
+    "One more question — ",
+    "Before finalizing, "
+  ],
+  "intro_doc_templates": [
+    "===== ENTERPRISE CASE BRIEF: {case_id} =====\naccount: {account_id}   department: {department}   jurisdiction: {jurisdiction}\nsubmitted: {t0}   sla_target_pct: {pct0}%\ntopic: {case_topic}\n\nAttached artifacts:\n  - Primary policy reference: {kb_doc}\n  - Secondary addendum: {kb_doc_b}\n  - Working file: {workbook}\n\nRequired deliverable:\nVerify account entitlements, cross-check all applicable clauses across the policy KB,\nreconcile figures in {workbook}, check compliance for {jurisdiction}, and record\nthe final cited decision under {case_id}.\n=============================================\n",
+    "Knowledge-Work Queue Assignment ({department})\ncase_id: {case_id}   account_id: {account_id}   region: {jurisdiction}   opened: {t0}\n\nSummary:\nStakeholders in {department} requested an end-to-end review of {case_topic}. Prior\nspecialist notes cite {kb_doc}, but regional guidance in {kb_doc_b} may apply ({count0}\nrelated KB clauses indexed). Inspect {workbook}, confirm numerical alignment, validate\nvisual layout where applicable, and return an executive-ready resolution with citations.\n"
+  ],
+  "filler_templates": [
+    "{t0} kb_index doc={kb_doc} dept={department} jurisdiction={jurisdiction} clauses={count0} score_pct={pct0}",
+    "{t0} policy_ref primary={kb_doc} addendum={kb_doc_b} case={case_id} effective=2026-01-15",
+    "{t0} workbook_audit file={workbook} account={account_id} rows={count0} matched_pct={pct0}",
+    "{t0} ledger_check case={case_id} account={account_id} variance_items={count0} err_pct={err_pct}",
+    "{t0} compliance_eval doc={kb_doc} jurisdiction={jurisdiction} status={status0} elapsed_ms={ms0}",
+    "{t0} ticket_event id={case_id} dept={department} sla_pct={pct0} actor=specialist-{n0}",
+    "{t0} doc_revision file={workbook} version=v{n0} words={count0} comments={count1}",
+    "{t0} viewport_render file={workbook} resolution=1280x720 elements={count0} ms={ms0}"
+  ],
+  "payload_templates": [
+    "Executive resolution memo for {case_id} ({account_id}, {jurisdiction}): Reviewed {case_topic} against governing clauses in {kb_doc} and regional addendum {kb_doc_b}. Reconciliation of {workbook} confirmed {count0} audited line items with {pct0}% ledger agreement; recommended adjustment complies with {department} thresholds.",
+    "Section 2 Policy Analysis: Under {kb_doc} clause 3.2(b), enterprise accounts in {jurisdiction} qualify for documented review when ledger variance remains below {err_pct}%. Cross-referencing {kb_doc_b} confirms no conflicting tax or notice-window restriction applies to {account_id}.",
+    "Spreadsheet update specification for {workbook}: Sheet Adjustments row {n0} reconciled for {account_id} ({case_id}). Updated summary subtotal, added audit trail reference to {kb_doc}, and verified formula integrity across {count0} dependent cells with zero variance exceptions.",
+    "Board deck slide summary for {department}: {case_topic} completed for {account_id}. Key metrics show {pct0}% policy adherence across {count0} reviewed items; final signed deliverable archived in {workbook} and linked to {case_id}.",
+    "Compliance sign-off note for {case_id}: Validated all required disclosures for {jurisdiction} under {kb_doc} and {kb_doc_b}. Account {account_id} entitlement check passed; ready to finalize customer communication and close ticket."
+  ],
+  "compaction_summary_template": "{verb} {case_topic} for {account_id} (case {case_id}, jurisdiction {jurisdiction}, workbook {workbook}). So far: ran {tool_a}, {tool_b}, and {tool_c}; retrieved governing policy clauses from {kb_doc} and {kb_doc_b} and inspected account and workbook records. Final compliance verification and deliverable drafting are still underway."
+}

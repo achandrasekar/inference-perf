@@ -1,0 +1,1028 @@
+{
+  "name": "saas_workflow_automation",
+  "system_prompt": "You are an autonomous enterprise workflow automation agent orchestrating multi-step business processes across connected SaaS systems including CRM, Jira, Slack, Email, Calendar, ERP, HRIS, Billing, Okta IAM, Confluence, DocuSign, Zendesk, ServiceNow, Drive, and Snowflake REST APIs. Gather the relevant records with read-only lookups first, issue independent read calls in parallel when efficient, verify enterprise approval and compliance policies before mutating external state, and conclude with a concise audit summary of every verified record and completed action.",
+  "verbs": [
+    "Orchestrate",
+    "Automate",
+    "Reconcile",
+    "Sync",
+    "Process",
+    "Audit"
+  ],
+  "entities": {
+    "account": [
+      "Acme Corp",
+      "Northwind Logistics",
+      "Helios Manufacturing",
+      "Vanguard BioLabs",
+      "Summit Retail",
+      "Meridian FinTech"
+    ],
+    "workflow": [
+      "enterprise renewal approval",
+      "quarterly invoice reconciliation",
+      "new-hire equipment provisioning",
+      "priority escalation handoff",
+      "contract amendment sign-off",
+      "vendor onboarding compliance check"
+    ],
+    "app": [
+      "salesforce-crm",
+      "jira-cloud",
+      "slack-enterprise",
+      "workday-hr",
+      "netsuite-erp",
+      "google-workspace"
+    ],
+    "app_b": [
+      "zendesk-support",
+      "docusign-clm",
+      "okta-identity",
+      "servicenow-itsm",
+      "coupa-procurement",
+      "snowflake-warehouse"
+    ],
+    "ticket": [
+      "OPS-4182",
+      "REV-2914",
+      "FIN-8831",
+      "HR-1057",
+      "CS-6429",
+      "LEGAL-3305"
+    ],
+    "channel": [
+      "#revops-deals",
+      "#finance-approvals",
+      "#it-provisioning",
+      "#enterprise-escalations",
+      "#legal-desk",
+      "#customer-success"
+    ],
+    "policy": [
+      "PROC-204-Spend-Threshold",
+      "FIN-112-Discount-Approval",
+      "SEC-089-Access-Grant",
+      "HR-041-Onboarding-SLA",
+      "REV-305-Renewal-Terms",
+      "COMP-018-Vendor-KYB"
+    ],
+    "owner": [
+      "revops-lead",
+      "ap-controller",
+      "it-admin",
+      "account-exec",
+      "hr-partner",
+      "deal-desk"
+    ]
+  },
+  "tool_names": [
+    "crm_get_account",
+    "crm_list_opportunities",
+    "crm_update_opportunity",
+    "crm_list_contacts",
+    "jira_search_issues",
+    "jira_update_issue",
+    "jira_create_issue",
+    "slack_search_messages",
+    "slack_post_message",
+    "slack_list_channel_members",
+    "email_search_threads",
+    "email_send_message",
+    "email_get_attachment_metadata",
+    "calendar_find_availability",
+    "calendar_create_event",
+    "calendar_cancel_event",
+    "erp_get_invoices",
+    "erp_create_purchase_order",
+    "erp_get_vendor_ledger",
+    "hr_get_employee_profile",
+    "hr_submit_provisioning_request",
+    "hr_list_direct_reports",
+    "policy_evaluate_rule",
+    "policy_list_exceptions",
+    "billing_get_subscription",
+    "billing_calculate_proration",
+    "billing_issue_credit_memo",
+    "okta_get_user_groups",
+    "okta_assign_app_role",
+    "okta_audit_access_logs",
+    "confluence_search_pages",
+    "confluence_get_page_content",
+    "confluence_append_audit_entry",
+    "docusign_get_envelope_status",
+    "docusign_list_signers",
+    "docusign_send_signature_request",
+    "zendesk_search_tickets",
+    "zendesk_get_ticket_comments",
+    "zendesk_post_internal_note",
+    "servicenow_get_change_request",
+    "servicenow_create_change_request",
+    "servicenow_check_cmdb_asset",
+    "drive_search_files",
+    "drive_get_file_permissions",
+    "drive_share_file_with_owner",
+    "snowflake_query_usage_metrics",
+    "snowflake_get_account_spend_summary",
+    "snowflake_export_reconciliation_view"
+  ],
+  "tool_descriptions": {
+    "crm_get_account": "Fetch the canonical CRM account profile for a customer organization as a structured JSON record, including account identifier, service tier, annual recurring revenue, account owner, customer health percentage, and count of open escalations. Use this first when starting any revenue, renewal, or support automation workflow so downstream Jira, ERP, and policy checks reference the authoritative account metadata rather than stale ticket fields.",
+    "crm_list_opportunities": "List active and recently closed CRM opportunities associated with a named customer account, filtered optionally by pipeline stage, returning each deal identifier, stage, forecast close window, and assigned owner. Use this alongside crm_get_account to confirm which renewal, expansion, or amendment record should be reconciled before modifying deal fields or notifying finance.",
+    "crm_update_opportunity": "Update stage, approval status, and structured audit notes on a CRM opportunity record via the SaaS REST API. Because this mutates revenue-system state visible to sales leadership and billing integrations, call it only after policy_evaluate_rule and ERP/Jira checks confirm every approval prerequisite has been satisfied.",
+    "crm_list_contacts": "List executive sponsors, billing contacts, and technical leads registered on a CRM customer account, including contact roles and opt-in verification flags. Use this before dispatching DocuSign envelopes or external emails to confirm the authoritative recipient roster.",
+    "jira_search_issues": "Execute a JQL-style issue search across Jira projects for a customer account, workflow keyword, or ticket key, returning matching issue keys, statuses, assignees, priorities, and last-updated timestamps. Use this to verify whether an operational ticket already exists, inspect linked blockers, and confirm who currently owns the workflow handoff.",
+    "jira_update_issue": "Transition a Jira issue to a new workflow status and append a structured audit comment summarizing verified evidence from CRM, ERP, Slack, and policy checks. Use this after read-only checks complete so the tracking ticket captures a complete, timestamped record of the automation run and any remaining human approvals.",
+    "jira_create_issue": "Create a linked follow-up Jira task or approval sub-ticket assigned to a workflow owner with structured remediation notes and policy references. Call this only after jira_search_issues confirms no duplicate tracking ticket already exists.",
+    "slack_search_messages": "Search recent messages in a named enterprise Slack channel for mentions of a customer account, ticket key, or workflow topic, returning matching timestamps, authors, thread counts, and message excerpts. Use this to uncover informal stakeholder sign-offs, exception approvals, or late-breaking context that has not yet been copied into Jira or CRM.",
+    "slack_post_message": "Post a structured notification, approval summary, or handoff alert to an enterprise Slack channel mentioning the responsible owner and linked ticket key. Use this after state checks or updates succeed so cross-functional stakeholders receive concise, actionable status without duplicating noisy intermediate updates.",
+    "slack_list_channel_members": "List active members and channel stewards in an enterprise Slack channel to verify whether the designated workflow owner or compliance reviewer has visibility into the target channel before posting sensitive approval summaries.",
+    "email_search_threads": "Search corporate email threads for messages matching a customer account, ticket identifier, or workflow subject, returning thread IDs, participants, timestamps, and short body previews. Use this to locate signed vendor forms, customer confirmation replies, or finance approval emails referenced during cross-app reconciliation.",
+    "email_send_message": "Send a formatted business email to an internal owner or external stakeholder summarizing workflow outcomes, invoice reconciliation status, or requested sign-off details. Because sent mail cannot be recalled, call this only after verifying recipient role, account details, and compliance policy eligibility.",
+    "email_get_attachment_metadata": "Inspect attachment filenames, MIME types, sizes, and SHA checksums on an archived corporate email thread for a customer account and ticket. Use this to confirm that signed PDFs or invoice spreadsheets arrived intact before triggering ERP or DocuSign steps.",
+    "calendar_find_availability": "Query free/busy calendar slots across a workflow owner and required reviewers over a requested day horizon, returning open 30-minute windows and timezone metadata. Use this before calling calendar_create_event so review or escalation handoff meetings do not collide with existing commitments.",
+    "calendar_create_event": "Schedule a calendar review or handoff meeting for a workflow owner and stakeholder group, attaching the Jira ticket key and concise agenda summary. Call this only after calendar_find_availability identifies an open slot and the workflow policy requires a live review checkpoint.",
+    "calendar_cancel_event": "Cancel or reschedule an obsolete review hold tied to a resolved workflow ticket and notify invited attendees. Call this only after Jira and Slack checks confirm the escalation or approval review is no longer required.",
+    "erp_get_invoices": "Retrieve structured JSON invoice and accounts-payable records for a customer account from the ERP ledger, including total invoice count, past-due items, reconciliation percentage, and most recent invoice reference. Use this to confirm payment standing and billing alignment before approving renewals, discounts, or purchase orders.",
+    "erp_create_purchase_order": "Create a draft purchase order or billing adjustment entry in the ERP system with cost-center metadata and itemized justification notes. This is a financial state mutation, so call it only after policy_evaluate_rule confirms threshold compliance and hr_get_employee_profile validates the requester's approval tier.",
+    "erp_get_vendor_ledger": "Retrieve vendor onboarding compliance status, tax withholding flags, and open accounts-payable balances from the ERP vendor master as a structured JSON payload. Use this during vendor onboarding and procurement reconciliation workflows.",
+    "hr_get_employee_profile": "Look up an employee or workflow owner in the HRIS directory and return a structured JSON record with employee identifier, cost center, manager status, and spending approval tier. Use this to validate sign-off authority and onboarding org hierarchy before triggering IT provisioning or finance actions.",
+    "hr_submit_provisioning_request": "Submit an automated IT and SaaS access provisioning request tied to an HRIS workflow and tracking ticket, specifying target application and requester owner. Call this after verifying employee status via hr_get_employee_profile and access compliance via policy_evaluate_rule.",
+    "hr_list_direct_reports": "List active direct reports and delegated backup approvers under an employee or department owner in the HRIS org tree. Use this to route approvals to an active backup when the primary owner is out of office.",
+    "policy_evaluate_rule": "Evaluate an enterprise governance, spend-threshold, discount, or access-grant policy rule against a customer account and workflow context, returning a structured JSON decision with compliance status, required approval count, and confidence score. Always call this before executing mutating CRM, ERP, email, or provisioning API writes.",
+    "policy_list_exceptions": "Query previously granted governance waivers and time-bounded policy exceptions associated with a customer account and policy code. Use this when policy_evaluate_rule flags an approval threshold to determine whether an active exception already covers the workflow.",
+    "billing_get_subscription": "Retrieve the live subscription plan, seat entitlement count, renewal date, and recurring billing cadence for a customer account from the SaaS billing engine as a structured JSON record. Use this alongside crm_list_opportunities and erp_get_invoices to detect seat or pricing drift.",
+    "billing_calculate_proration": "Run a read-only proration simulation for a mid-term upgrade, downgrade, or renewal amendment on a customer account, returning computed credit/debit deltas and effective billing period metadata as JSON.",
+    "billing_issue_credit_memo": "Issue a policy-approved billing credit memo or invoice adjustment against a customer subscription in the billing platform with itemized reconciliation notes. Call only after billing_calculate_proration and policy_evaluate_rule confirm eligibility.",
+    "okta_get_user_groups": "Fetch the current Okta IAM group memberships, MFA enrollment status, and assigned SaaS application entitlements for a workflow owner as JSON. Use this before granting or revoking access to verify least-privilege posture.",
+    "okta_assign_app_role": "Assign a role-based access entitlement for a target SaaS application to a verified employee in Okta IAM linked to an approved tracking ticket. Requires prior verification from okta_get_user_groups and policy_evaluate_rule.",
+    "okta_audit_access_logs": "Query recent Okta authentication, role-change, and SSO provisioning audit events for a user or target application to confirm whether an access change propagated cleanly or triggered a security alert.",
+    "confluence_search_pages": "Search internal Confluence runbooks, approval matrices, and workflow SOP pages matching a policy code or workflow topic, returning page IDs, spaces, and last-reviewed dates.",
+    "confluence_get_page_content": "Fetch the full structured text and approval checklist from a Confluence SOP or governance runbook page identified by confluence_search_pages.",
+    "confluence_append_audit_entry": "Append a timestamped automation execution entry and ticket link to an enterprise Confluence workflow audit log page after cross-app actions complete.",
+    "docusign_get_envelope_status": "Retrieve the signature envelope status, completed signer count, and document hash for a customer contract or order form in DocuSign CLM as a structured JSON record.",
+    "docusign_list_signers": "List every required signer, routing order, and signature timestamp on a DocuSign contract envelope for a customer account to identify who is blocking final execution.",
+    "docusign_send_signature_request": "Create and dispatch a DocuSign signature request envelope for a verified renewal amendment or vendor agreement with cover notes and linked ticket metadata. Call only after policy_evaluate_rule and crm_list_contacts verify the authorized signers.",
+    "zendesk_search_tickets": "Search customer support tickets in Zendesk for a customer account or escalation keyword, returning ticket IDs, severity levels, SLA breach indicators, and assigned support leads.",
+    "zendesk_get_ticket_comments": "Retrieve the chronological customer and agent comment thread for a Zendesk support ticket to extract reproduction evidence, SLA credit requests, or escalation commitments.",
+    "zendesk_post_internal_note": "Add a private internal engineering or deal-desk reconciliation note to a Zendesk support ticket linking verified CRM, billing, and Jira status without exposing internal audit trails to the customer.",
+    "servicenow_get_change_request": "Retrieve an ITIL change request record from ServiceNow ITSM as JSON, including approval state, risk tier, implementation window, and linked configuration items.",
+    "servicenow_create_change_request": "Open a tracked ServiceNow ITSM change request for a SaaS configuration update or provisioning rollout with impact assessment and rollback plan notes.",
+    "servicenow_check_cmdb_asset": "Query the ServiceNow CMDB asset registry for a SaaS integration connector or hardware provisioning record to confirm lifecycle ownership and compliance tagging.",
+    "drive_search_files": "Search shared enterprise Google Drive folders for signed order forms, quarterly reconciliation sheets, or vendor compliance packets matching a customer account and ticket.",
+    "drive_get_file_permissions": "Inspect sharing ACLs, external link settings, and owner roles on a Drive document as JSON to verify compliance with data-loss-prevention policies before sharing.",
+    "drive_share_file_with_owner": "Grant scoped viewer or commenter access on a reconciliation worksheet or compliance packet in Drive to a verified internal workflow owner after checking permissions.",
+    "snowflake_query_usage_metrics": "Query metered product consumption, active seat counts, and API call volumes for a customer account from the Snowflake analytics warehouse as a structured JSON summary.",
+    "snowflake_get_account_spend_summary": "Retrieve aggregated quarterly contract value, billed revenue, and recognized credit totals for a customer account from Snowflake finance marts as JSON for ERP cross-checking.",
+    "snowflake_export_reconciliation_view": "Materialize a snapshot reconciliation view in Snowflake linking CRM opportunity IDs, ERP invoice numbers, and metered usage counts for audit sign-off."
+  },
+  "tool_parameters": {
+    "crm_get_account": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name to retrieve from the CRM."
+        },
+        "include_contacts": {
+          "type": "boolean",
+          "description": "Whether to include primary executive contacts."
+        }
+      },
+      "required": ["account"]
+    },
+    "crm_list_opportunities": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name to filter opportunities."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["discovery", "proposal", "negotiation", "closed_won"],
+          "description": "Optional pipeline stage filter."
+        }
+      },
+      "required": ["account", "stage"]
+    },
+    "crm_update_opportunity": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account owning the opportunity."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["proposal", "negotiation", "approved", "closed_won"],
+          "description": "Target CRM opportunity stage."
+        },
+        "body": {
+          "type": "string",
+          "description": "Structured audit summary and reconciliation notes for the CRM update.",
+          "x-payload-tokens": 140
+        }
+      },
+      "required": ["account", "stage", "body"]
+    },
+    "crm_list_contacts": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name whose contacts to list."
+        },
+        "role_filter": {
+          "type": "string",
+          "enum": ["executive", "billing", "technical", "all"],
+          "description": "Contact role filter."
+        }
+      },
+      "required": ["account", "role_filter"]
+    },
+    "jira_search_issues": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "Jira issue key or project prefix to search."
+        },
+        "account": {
+          "type": "string",
+          "description": "Customer account label to match."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of matching Jira issues to return."
+        }
+      },
+      "required": ["ticket", "account"]
+    },
+    "jira_update_issue": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "Jira ticket key to update."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["In Progress", "Pending Approval", "Ready for Handoff", "Done"],
+          "description": "Target Jira workflow transition state."
+        },
+        "body": {
+          "type": "string",
+          "description": "Detailed audit comment appended to the Jira issue.",
+          "x-payload-tokens": 120
+        }
+      },
+      "required": ["ticket", "status", "body"]
+    },
+    "jira_create_issue": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account label for the new issue."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Assignee owner alias."
+        },
+        "body": {
+          "type": "string",
+          "description": "Structured issue description and verification checklist.",
+          "x-payload-tokens": 130
+        }
+      },
+      "required": ["account", "owner", "body"]
+    },
+    "slack_search_messages": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "description": "Slack channel name to search."
+        },
+        "account": {
+          "type": "string",
+          "description": "Account or topic term to match in messages."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of recent messages to return."
+        }
+      },
+      "required": ["channel", "account"]
+    },
+    "slack_post_message": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "description": "Destination Slack channel."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Stakeholder handle to notify."
+        },
+        "text": {
+          "type": "string",
+          "description": "Formatted status notification or approval request payload.",
+          "x-payload-tokens": 100
+        }
+      },
+      "required": ["channel", "owner", "text"]
+    },
+    "slack_list_channel_members": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "description": "Slack channel name to inspect."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Owner handle to check for membership."
+        }
+      },
+      "required": ["channel", "owner"]
+    },
+    "email_search_threads": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name to search in email subjects and bodies."
+        },
+        "workflow": {
+          "type": "string",
+          "description": "Workflow topic keywords to match."
+        }
+      },
+      "required": ["account", "workflow"]
+    },
+    "email_send_message": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Primary recipient owner alias."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Tracking ticket key referenced in the subject line."
+        },
+        "body": {
+          "type": "string",
+          "description": "Formatted email message body summarizing the workflow action.",
+          "x-payload-tokens": 160
+        }
+      },
+      "required": ["owner", "ticket", "body"]
+    },
+    "email_get_attachment_metadata": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account associated with the email thread."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Tracking ticket referenced in the email thread."
+        }
+      },
+      "required": ["account", "ticket"]
+    },
+    "calendar_find_availability": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Stakeholder owner whose calendar availability to check."
+        },
+        "horizon_days": {
+          "type": "integer",
+          "description": "Number of business days ahead to search for open slots."
+        }
+      },
+      "required": ["owner", "horizon_days"]
+    },
+    "calendar_create_event": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Primary attendee owner."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Associated Jira ticket key."
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "description": "Meeting duration in minutes."
+        }
+      },
+      "required": ["owner", "ticket", "duration_minutes"]
+    },
+    "calendar_cancel_event": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Organizer or primary attendee alias."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Associated workflow ticket key."
+        }
+      },
+      "required": ["owner", "ticket"]
+    },
+    "erp_get_invoices": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name in the ERP ledger."
+        },
+        "app": {
+          "type": "string",
+          "description": "Connected ERP or billing system identifier."
+        }
+      },
+      "required": ["account", "app"]
+    },
+    "erp_create_purchase_order": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Account or vendor name for the ERP entry."
+        },
+        "policy": {
+          "type": "string",
+          "description": "Verified approval policy identifier."
+        },
+        "body": {
+          "type": "string",
+          "description": "Itemized purchase order or adjustment justification payload.",
+          "x-payload-tokens": 150
+        }
+      },
+      "required": ["account", "policy", "body"]
+    },
+    "erp_get_vendor_ledger": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Vendor or customer account name in ERP."
+        },
+        "policy": {
+          "type": "string",
+          "description": "Compliance policy code for vendor verification."
+        }
+      },
+      "required": ["account", "policy"]
+    },
+    "hr_get_employee_profile": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Employee or stakeholder role alias to look up."
+        },
+        "app_b": {
+          "type": "string",
+          "description": "Identity or HR directory backing the lookup."
+        }
+      },
+      "required": ["owner", "app_b"]
+    },
+    "hr_submit_provisioning_request": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Requester or approver role alias."
+        },
+        "app": {
+          "type": "string",
+          "description": "Target SaaS application to provision."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Tracking Jira ticket key."
+        }
+      },
+      "required": ["owner", "app", "ticket"]
+    },
+    "hr_list_direct_reports": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Manager or workflow owner alias."
+        },
+        "include_delegates": {
+          "type": "boolean",
+          "description": "Whether to include active approval delegates."
+        }
+      },
+      "required": ["owner"]
+    },
+    "policy_evaluate_rule": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "description": "Enterprise policy code to evaluate."
+        },
+        "account": {
+          "type": "string",
+          "description": "Customer account subject to the policy check."
+        },
+        "workflow": {
+          "type": "string",
+          "description": "Workflow process name being verified."
+        }
+      },
+      "required": ["policy", "account", "workflow"]
+    },
+    "policy_list_exceptions": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "description": "Policy code to inspect for active waivers."
+        },
+        "account": {
+          "type": "string",
+          "description": "Customer account name."
+        }
+      },
+      "required": ["policy", "account"]
+    },
+    "billing_get_subscription": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name in the billing platform."
+        },
+        "include_addons": {
+          "type": "boolean",
+          "description": "Whether to include metered add-on entitlements."
+        }
+      },
+      "required": ["account"]
+    },
+    "billing_calculate_proration": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account for proration simulation."
+        },
+        "workflow": {
+          "type": "string",
+          "description": "Amendment or renewal workflow context."
+        }
+      },
+      "required": ["account", "workflow"]
+    },
+    "billing_issue_credit_memo": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account receiving the credit memo."
+        },
+        "policy": {
+          "type": "string",
+          "description": "Authorizing billing policy code."
+        },
+        "body": {
+          "type": "string",
+          "description": "Itemized credit justification and ledger references.",
+          "x-payload-tokens": 130
+        }
+      },
+      "required": ["account", "policy", "body"]
+    },
+    "okta_get_user_groups": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Employee or service owner alias in Okta."
+        },
+        "app": {
+          "type": "string",
+          "description": "Target SaaS application context."
+        }
+      },
+      "required": ["owner", "app"]
+    },
+    "okta_assign_app_role": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Target user alias receiving the role."
+        },
+        "app": {
+          "type": "string",
+          "description": "SaaS application identifier in Okta."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["viewer", "editor", "approver", "admin_scoped"],
+          "description": "Role entitlement tier to assign."
+        }
+      },
+      "required": ["owner", "app", "role"]
+    },
+    "okta_audit_access_logs": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "User alias whose IAM events to inspect."
+        },
+        "app": {
+          "type": "string",
+          "description": "Application filter for audit logs."
+        }
+      },
+      "required": ["owner", "app"]
+    },
+    "confluence_search_pages": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "description": "Policy or SOP identifier to search in Confluence."
+        },
+        "workflow": {
+          "type": "string",
+          "description": "Workflow topic keyword."
+        }
+      },
+      "required": ["policy", "workflow"]
+    },
+    "confluence_get_page_content": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "description": "Confluence policy runbook title or code."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Owning team alias for space disambiguation."
+        }
+      },
+      "required": ["policy", "owner"]
+    },
+    "confluence_append_audit_entry": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "Linked tracking ticket key."
+        },
+        "account": {
+          "type": "string",
+          "description": "Customer account covered by the audit entry."
+        },
+        "body": {
+          "type": "string",
+          "description": "Formatted audit log entry appended to Confluence.",
+          "x-payload-tokens": 120
+        }
+      },
+      "required": ["ticket", "account", "body"]
+    },
+    "docusign_get_envelope_status": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account linked to the DocuSign envelope."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Tracking ticket referencing the agreement."
+        }
+      },
+      "required": ["account", "ticket"]
+    },
+    "docusign_list_signers": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account for the signature envelope."
+        },
+        "workflow": {
+          "type": "string",
+          "description": "Agreement workflow type."
+        }
+      },
+      "required": ["account", "workflow"]
+    },
+    "docusign_send_signature_request": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account receiving the agreement."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Internal deal owner countersigning or tracking."
+        },
+        "body": {
+          "type": "string",
+          "description": "Cover note and clause summary for the signature packet.",
+          "x-payload-tokens": 140
+        }
+      },
+      "required": ["account", "owner", "body"]
+    },
+    "zendesk_search_tickets": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer organization name in Zendesk."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "normal", "high", "urgent"],
+          "description": "Minimum support ticket priority filter."
+        }
+      },
+      "required": ["account", "priority"]
+    },
+    "zendesk_get_ticket_comments": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account associated with the support ticket."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Linked operational or support ticket reference."
+        }
+      },
+      "required": ["account", "ticket"]
+    },
+    "zendesk_post_internal_note": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "Target support ticket reference."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Internal escalation owner."
+        },
+        "body": {
+          "type": "string",
+          "description": "Private reconciliation note for support engineers.",
+          "x-payload-tokens": 110
+        }
+      },
+      "required": ["ticket", "owner", "body"]
+    },
+    "servicenow_get_change_request": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "Linked change or workflow ticket identifier."
+        },
+        "app": {
+          "type": "string",
+          "description": "Target SaaS service under change control."
+        }
+      },
+      "required": ["ticket", "app"]
+    },
+    "servicenow_create_change_request": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "description": "SaaS application affected by the change."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Change owner alias."
+        },
+        "body": {
+          "type": "string",
+          "description": "Implementation plan, risk tier, and rollback notes.",
+          "x-payload-tokens": 140
+        }
+      },
+      "required": ["app", "owner", "body"]
+    },
+    "servicenow_check_cmdb_asset": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "description": "Primary SaaS connector or CI name."
+        },
+        "app_b": {
+          "type": "string",
+          "description": "Dependent downstream application in CMDB."
+        }
+      },
+      "required": ["app", "app_b"]
+    },
+    "drive_search_files": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name to search across shared folders."
+        },
+        "workflow": {
+          "type": "string",
+          "description": "Workflow or packet type keywords."
+        }
+      },
+      "required": ["account", "workflow"]
+    },
+    "drive_get_file_permissions": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account owning the shared Drive folder."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Ticket key referenced in the file naming convention."
+        }
+      },
+      "required": ["account", "ticket"]
+    },
+    "drive_share_file_with_owner": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account for the compliance packet."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Internal owner receiving scoped Drive access."
+        },
+        "access_role": {
+          "type": "string",
+          "enum": ["reader", "commenter"],
+          "description": "Least-privilege Drive sharing role."
+        }
+      },
+      "required": ["account", "owner", "access_role"]
+    },
+    "snowflake_query_usage_metrics": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name in the warehouse."
+        },
+        "window_days": {
+          "type": "integer",
+          "description": "Trailing window in days for metered usage aggregation."
+        }
+      },
+      "required": ["account", "window_days"]
+    },
+    "snowflake_get_account_spend_summary": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account name in finance marts."
+        },
+        "app": {
+          "type": "string",
+          "description": "Source ERP or CRM system for cross-check."
+        }
+      },
+      "required": ["account", "app"]
+    },
+    "snowflake_export_reconciliation_view": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "Customer account included in the reconciliation snapshot."
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Audit ticket key stamped on the exported view."
+        }
+      },
+      "required": ["account", "ticket"]
+    }
+  },
+  "result_templates": {
+    "crm_get_account": "{{\"account\": \"{account}\", \"account_id\": \"SF-{n0}\", \"tier\": \"enterprise\", \"arr_thousands\": {n1}, \"owner\": \"{owner}\", \"health_score_pct\": {pct0}, \"open_tickets\": {count0}, \"http_status\": {status0}, \"synced_at\": \"{t0}\"}}",
+    "crm_list_opportunities": "crm_list_opportunities account={account} status={status0} latency_ms={ms0} total={count0}\n  1. OPP-{n0}  stage=negotiation  owner={owner}  workflow={workflow}  updated={t0}\n  2. OPP-{n1}  stage=proposal     owner={owner}  ticket={ticket}  updated={t1}",
+    "crm_update_opportunity": "crm_update_opportunity account={account} opp=OPP-{n0} status={status0} updated_by=automation-bot revision={n1} latency_ms={ms0} at={t0}",
+    "crm_list_contacts": "crm_list_contacts account={account} total={count0} status={status0} latency_ms={ms0}\n  - executive_sponsor: exec-{n0}@{account} (verified=true)\n  - billing_contact: ap-{n1}@{account} owner={owner} updated={t0}",
+    "jira_search_issues": "jira_search_issues query={ticket} account={account} hits={count0} latency_ms={ms0}\n  - {ticket} [In Progress] owner={owner} summary={workflow} updated={t0}\n  - SUB-{n0} [Open]        owner={owner} linked_policy={policy} updated={t1}",
+    "jira_update_issue": "jira_update_issue ticket={ticket} status={status0} comment_id=CMT-{n0} watchers_notified={count0} latency_ms={ms0} at={t0}",
+    "jira_create_issue": "jira_create_issue account={account} owner={owner} issue_key=AUTO-{n0} linked_ticket={ticket} status={status0} created_at={t0}",
+    "slack_search_messages": "slack_search_messages channel={channel} account={account} matches={count0} latency_ms={ms0}\n  [{t0}] {owner}: confirmed {workflow} details for {account}; linked {ticket}\n  [{t1}] deal-desk: verify {policy} before updating {app} and {app_b}",
+    "slack_post_message": "slack_post_message channel={channel} status={status0} message_ts={t0} notified={owner} thread_replies={count0}",
+    "slack_list_channel_members": "slack_list_channel_members channel={channel} total_members={count0} owner_present=true owner={owner} checked_at={t0}",
+    "email_search_threads": "email_search_threads account={account} workflow={workflow} threads={count0} latency_ms={ms0}\n  1. THR-{n0}  from={owner}@corp.example  subject=Re: {ticket} {workflow}  received={t0}\n  2. THR-{n1}  from=finance@corp.example  subject=Policy {policy} checklist  received={t1}",
+    "email_send_message": "email_send_message to={owner}@corp.example ticket={ticket} status={status0} message_id=MSG-{n0} sent_at={t0}",
+    "email_get_attachment_metadata": "email_get_attachment_metadata account={account} ticket={ticket} files={count0} status={status0}\n  - {ticket}_signed_packet.pdf (size_kb={n0}, sha_ok=true, received={t0})",
+    "calendar_find_availability": "calendar_find_availability owner={owner} status={status0} open_slots={count0}\n  - slot_1: {t0} (30m, all_required_free=true)\n  - slot_2: {t1} (30m, all_required_free=true)",
+    "calendar_create_event": "calendar_create_event owner={owner} ticket={ticket} event_id=CAL-{n0} status={status0} scheduled_at={t0}",
+    "calendar_cancel_event": "calendar_cancel_event owner={owner} ticket={ticket} event_id=CAL-{n0} status={status0} cancelled_at={t0}",
+    "erp_get_invoices": "{{\"account\": \"{account}\", \"source\": \"{app}\", \"invoice_count\": {count0}, \"past_due_count\": {count1}, \"reconciled_pct\": {pct0}, \"latest_invoice_id\": \"INV-{n0}\", \"http_status\": {status0}, \"as_of\": \"{t0}\"}}",
+    "erp_create_purchase_order": "erp_create_purchase_order account={account} policy={policy} po_id=PO-{n0} status={status0} line_items={count0} created_at={t0}",
+    "erp_get_vendor_ledger": "{{\"account\": \"{account}\", \"policy\": \"{policy}\", \"kyb_verified\": true, \"open_ap_items\": {count0}, \"match_pct\": {pct0}, \"ledger_id\": \"VND-{n0}\", \"http_status\": {status0}, \"checked_at\": \"{t0}\"}}",
+    "hr_get_employee_profile": "{{\"owner\": \"{owner}\", \"employee_id\": \"EMP-{n0}\", \"cost_center\": \"CC-{n1}\", \"approval_limit_tier\": {n2}, \"manager_active\": true, \"directory\": \"{app_b}\", \"http_status\": {status0}, \"verified_at\": \"{t0}\"}}",
+    "hr_submit_provisioning_request": "hr_submit_provisioning_request owner={owner} app={app} ticket={ticket} req_id=PROV-{n0} status={status0} sla_pct={pct0} queued_at={t0}",
+    "hr_list_direct_reports": "hr_list_direct_reports owner={owner} active_reports={count0} backup_delegate=delegate-{n0} status={status0} as_of={t0}",
+    "policy_evaluate_rule": "{{\"policy\": \"{policy}\", \"account\": \"{account}\", \"workflow\": \"{workflow}\", \"compliant\": true, \"confidence_pct\": {pct0}, \"approvals_required\": {count0}, \"ticket\": \"{ticket}\", \"evaluated_at\": \"{t0}\"}}",
+    "policy_list_exceptions": "policy_list_exceptions policy={policy} account={account} active_waivers={count0} status={status0}\n  - WVR-{n0} scope={workflow} approved_by={owner} expires={t0}",
+    "billing_get_subscription": "{{\"account\": \"{account}\", \"sub_id\": \"SUB-{n0}\", \"plan\": \"enterprise_annual\", \"seats\": {count0}, \"utilization_pct\": {pct0}, \"http_status\": {status0}, \"as_of\": \"{t0}\"}}",
+    "billing_calculate_proration": "{{\"account\": \"{account}\", \"workflow\": \"{workflow}\", \"proration_days\": {count0}, \"credit_usd\": {n0}, \"net_delta_usd\": {n1}, \"confidence_pct\": {pct0}, \"computed_at\": \"{t0}\"}}",
+    "billing_issue_credit_memo": "billing_issue_credit_memo account={account} policy={policy} memo_id=CM-{n0} status={status0} ledger_posted=true issued_at={t0}",
+    "okta_get_user_groups": "{{\"owner\": \"{owner}\", \"app\": \"{app}\", \"mfa_enrolled\": true, \"group_count\": {count0}, \"entitlement_id\": \"OKTA-{n0}\", \"http_status\": {status0}, \"checked_at\": \"{t0}\"}}",
+    "okta_assign_app_role": "okta_assign_app_role owner={owner} app={app} grant_id=GRT-{n0} status={status0} latency_ms={ms0} applied_at={t0}",
+    "okta_audit_access_logs": "okta_audit_access_logs owner={owner} app={app} events={count0} latency_ms={ms0}\n  [{t0}] ROLE_SYNC okta_event=EVT-{n0} status=SUCCESS policy={policy}",
+    "confluence_search_pages": "confluence_search_pages policy={policy} workflow={workflow} hits={count0} latency_ms={ms0}\n  1. PG-{n0} [Governance] {policy} Runbook updated={t0}\n  2. PG-{n1} [RevOps] {workflow} Checklist updated={t1}",
+    "confluence_get_page_content": "confluence_get_page_content policy={policy} owner={owner} page_id=PG-{n0} version={n1} updated={t0}\nChecklist: confirm CRM account standing, ERP reconciliation, and {policy} sign-off prior to mutating {app}.",
+    "confluence_append_audit_entry": "confluence_append_audit_entry ticket={ticket} account={account} revision={n0} status={status0} logged_at={t0}",
+    "docusign_get_envelope_status": "{{\"account\": \"{account}\", \"ticket\": \"{ticket}\", \"envelope_id\": \"ENV-{n0}\", \"state\": \"completed\", \"signed_pct\": {pct0}, \"signers_completed\": {count0}, \"http_status\": {status0}, \"updated_at\": \"{t0}\"}}",
+    "docusign_list_signers": "docusign_list_signers account={account} workflow={workflow} signers={count0} status={status0}\n  1. {owner}@corp.example [signed at {t0}]\n  2. legal-counterparty@{account} [signed at {t1}]",
+    "docusign_send_signature_request": "docusign_send_signature_request account={account} owner={owner} envelope_id=ENV-{n0} status={status0} dispatched_at={t0}",
+    "zendesk_search_tickets": "zendesk_search_tickets account={account} open_count={count0} status={status0} latency_ms={ms0}\n  - ZD-{n0} [high] linked={ticket} owner={owner} updated={t0}",
+    "zendesk_get_ticket_comments": "zendesk_get_ticket_comments account={account} ticket={ticket} comments={count0} latency_ms={ms0}\n  [{t0}] customer: confirmed invoice alignment request for {workflow}\n  [{t1}] {owner}: cross-checking {policy} and {app}",
+    "zendesk_post_internal_note": "zendesk_post_internal_note ticket={ticket} owner={owner} note_id=ZN-{n0} visibility=internal status={status0} at={t0}",
+    "servicenow_get_change_request": "{{\"ticket\": \"{ticket}\", \"app\": \"{app}\", \"chg_id\": \"CHG-{n0}\", \"state\": \"scheduled\", \"risk_score_pct\": {pct0}, \"approvals\": {count0}, \"http_status\": {status0}, \"updated_at\": \"{t0}\"}}",
+    "servicenow_create_change_request": "servicenow_create_change_request app={app} owner={owner} chg_id=CHG-{n0} status={status0} window={t0}",
+    "servicenow_check_cmdb_asset": "servicenow_check_cmdb_asset app={app} dep={app_b} ci_id=CI-{n0} compliant=true links={count0} status={status0} checked_at={t0}",
+    "drive_search_files": "drive_search_files account={account} workflow={workflow} files={count0} latency_ms={ms0}\n  1. DRV-{n0}  {ticket}_reconciliation_sheet.xlsx  updated={t0}\n  2. DRV-{n1}  {policy}_compliance_packet.pdf  updated={t1}",
+    "drive_get_file_permissions": "{{\"account\": \"{account}\", \"ticket\": \"{ticket}\", \"file_id\": \"DRV-{n0}\", \"external_sharing\": false, \"acl_entries\": {count0}, \"dlp_score_pct\": {pct0}, \"http_status\": {status0}, \"checked_at\": \"{t0}\"}}",
+    "drive_share_file_with_owner": "drive_share_file_with_owner account={account} owner={owner} file_id=DRV-{n0} status={status0} shared_at={t0}",
+    "snowflake_query_usage_metrics": "{{\"account\": \"{account}\", \"active_seats\": {count0}, \"api_calls_k\": {n0}, \"sla_attainment_pct\": {pct0}, \"query_ms\": {ms0}, \"http_status\": {status0}, \"as_of\": \"{t0}\"}}",
+    "snowflake_get_account_spend_summary": "{{\"account\": \"{account}\", \"source\": \"{app}\", \"billed_k\": {n0}, \"credits_k\": {n1}, \"reconciled_pct\": {pct0}, \"rows_scanned\": {count0}, \"http_status\": {status0}, \"as_of\": \"{t0}\"}}",
+    "snowflake_export_reconciliation_view": "snowflake_export_reconciliation_view account={account} ticket={ticket} view=RECON_V{n0} rows={count0} status={status0} exported_at={t0}",
+    "default": "saas_api_result entity={entity} status={status0} records={count0} latency_ms={ms0} at={t0}"
+  },
+  "objective_template": "{verb} the {workflow} for {account} across {app} and {app_b}: verify compliance under {policy}, reconcile records on {ticket}, and complete the required handoff in {channel}.",
+  "followup_templates": [
+    "did {app} and {app_b} stay in sync for {account}, or does {ticket} still need a manual override?",
+    "can you verify whether {owner} has sufficient approval authority under {policy}?",
+    "please check {channel} for any late stakeholder updates before finalizing {workflow}.",
+    "what audit trail entries were recorded for {account} on {ticket}?"
+  ],
+  "followup_connectives": [
+    "Following up, ",
+    "Also, ",
+    "Next, ",
+    "Before closing out, "
+  ],
+  "intro_doc_templates": [
+    "----- WORKFLOW AUTOMATION DISPATCH #{n0} -----\ntriggered: {t0}   source: {app}   target: {app_b}\naccount: {account}   ticket: {ticket}   owner: {owner}\nworkflow: {workflow}   policy: {policy}   channel: {channel}\n\nEvent payload summary:\n  - CRM opportunity revision #{n1} flagged for cross-app verification\n  - ERP reconciliation check shows {count0} linked line items ({pct0}% matched)\n  - Pending policy rule {policy} validation prior to state update\n  - Stakeholder updates must be posted to {channel} and logged on {ticket}\n----------------------------------------------\n",
+    "SaaS Integration Queue Ticket {ticket}\ncreated: {t0}   priority: P2   requested_by: {owner}\naccount: {account}   systems: {app}, {app_b}\n\nRequest details:\nExecute end-to-end {workflow} for {account}. Verify active CRM records, cross-check\nERP ledger status and email confirmation threads, evaluate {policy}, update {ticket},\nand post the final audit summary in {channel} within the automation SLA ({pct0}% target).\n"
+  ],
+  "filler_templates": [
+    "{t0} webhook app={app} account={account} ticket={ticket} status={status0} latency_ms={ms0}",
+    "{t0} sync source={app} dest={app_b} records={count0} reconciled_pct={pct0} owner={owner}",
+    "{t0} policy_eval rule={policy} account={account} workflow={workflow} score_pct={pct0}",
+    "{t0} audit_log ticket={ticket} channel={channel} actor={owner} event_id=EVT-{n0}",
+    "{t0} rest_call app={app_b} method=GET resource=records/{n0} status={status0} ms={ms0}",
+    "{t0} erp_ledger account={account} invoice=INV-{n0} items={count0} status=verified",
+    "{t0} crm_event account={account} opp=OPP-{n0} owner={owner} revision={n1}",
+    "{t0} hris_check owner={owner} cost_center=CC-{n0} approval_tier={n1} active=true"
+  ],
+  "payload_templates": [
+    "Workflow reconciliation summary for {account} under ticket {ticket}. Verified CRM account metadata in {app} and confirmed {count0} matching ledger entries in {app_b} with {pct0}% reconciliation coverage. Policy rule {policy} passed automated validation for {workflow}; assigned owner {owner} notified in {channel}.",
+    "Audit transition note for {ticket}: completed read-only verification across {app}, {app_b}, email confirmation threads, and HRIS approval authority for {owner}. All prerequisites under {policy} are satisfied for {account}; proceeding with state update and stakeholder handoff.",
+    "Approval memo for {workflow} ({account}): referenced invoice INV-{n0} and opportunity OPP-{n1} align with enterprise contract terms. Compliance check {policy} recorded status approved at {t0}; next checkpoint scheduled with {owner} and logged to {channel}.",
+    "Cross-app sync payload: account={account} ticket={ticket} workflow={workflow} policy={policy} owner={owner} primary_system={app} secondary_system={app_b} items_verified={count0} sla_attainment_pct={pct0}.",
+    "Escalation handoff brief for {channel}: {account} {workflow} reviewed against {policy}. Remaining action items tracked under {ticket} with owner {owner}; no blocking discrepancies detected across {count0} inspected API records."
+  ],
+  "compaction_summary_template": "{verb} {workflow} for {account} (ticket {ticket}, policy {policy}, channel {channel}). So far: ran {tool_a}, {tool_b}, and {tool_c}; gathered CRM, ERP, HRIS, billing, and policy verification records across {app} and {app_b}. Final cross-app updates and stakeholder notifications are still in progress."
+}

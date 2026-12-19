@@ -1,0 +1,99 @@
+# AutomationBench profile: cross-app SaaS workflow orchestration across CRM,
+# Jira, Slack, Email, Calendar, ERP, HRIS, Billing, Okta IAM, Confluence,
+# DocuSign, Zendesk, ServiceNow, Drive, and Snowflake REST APIs. Stresses
+# cross-session shared 48-tool schema prefix caching (system_head_scope: theme),
+# rapid parallel tool calls (1-4 per step), and high-throughput SaaS execution.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 16
+      session_rate: 1.5
+      num_sessions: 64
+      max_stage_duration: 1800
+    - concurrent_sessions: 32
+      session_rate: 2.0
+      num_sessions: 128
+      max_stage_duration: 1800
+    - concurrent_sessions: 64
+      session_rate: 2.0
+      num_sessions: 256
+      max_stage_duration: 1800
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen3-Coder-30B-A3B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 448
+    seed: 101
+    theme_mix:
+      saas_workflow_automation:
+        weight: 1.0
+    shared_system_prompt_len: 2000
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 1
+      max: 3
+    tool_loop_depth:
+      type: uniform
+      min: 6
+      max: 18
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 48
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 4
+    fanout_probability: 0.0
+    max_events_per_session: 128
+    input_tokens_per_turn:
+      type: lognormal
+      min: 300
+      max: 3000
+      mean: 900
+      std_dev: 500
+    output_tokens_per_turn:
+      type: lognormal
+      min: 60
+      max: 1200
+      mean: 280
+      std_dev: 220
+    tool_result_tokens:
+      type: lognormal
+      min: 250
+      max: 4000
+      mean: 1100
+      std_dev: 700
+    tool_call_latency_sec: "Uniform(0.3, 3.0)"
+    user_think_time_sec:
+      type: uniform
+      min: 2
+      max: 8
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        mean: 72000
+      target_tokens:
+        type: fixed
+        mean: 18000
+    max_wait_ms: 15000
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true

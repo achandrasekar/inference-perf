@@ -1,0 +1,62 @@
+{
+  "input_sequence_length": {
+    "min": 8277,
+    "max": 65507,
+    "mean": 33100,
+    "standard_deviation": 15243,
+    "distribution_type": "log_normal"
+  },
+  "output_sequence_length": {
+    "min": 48,
+    "max": 2351,
+    "mean": 382,
+    "standard_deviation": 263,
+    "distribution_type": "bimodal"
+  },
+  "number_of_turns": {
+    "min": 21,
+    "max": 146,
+    "mean": 92,
+    "standard_deviation": 36,
+    "distribution_type": "log_normal"
+  },
+  "time_between_turns": {
+    "min": 0.0,
+    "max": 20.0,
+    "mean": 2.11,
+    "standard_deviation": 2.45,
+    "distribution_type": "log_normal"
+  },
+  "system_prompt": {
+    "min": 1999,
+    "max": 2006,
+    "mean": 2002,
+    "standard_deviation": 3,
+    "distribution_type": "normal"
+  },
+  "input_sequence_length_per_turn": {
+    "min": 28,
+    "max": 10704,
+    "mean": 2895,
+    "standard_deviation": 1745,
+    "distribution_type": "log_normal"
+  },
+  "multi_turn": true,
+  "input_sequence_type_token_ratio": 0.02,
+  "metadata": {
+    "suitable_optimizations": [
+      "Prefix aware routing",
+      "Session affinity",
+      "KV cache offloading",
+      "Chunked prefill",
+      "P/D disaggregation"
+    ],
+    "prefill_decode_ratio": 86.7,
+    "slos": {
+      "ttft_p95_ms": 3000,
+      "ttft_p95_ms_justification": "Knowledge work combines interactive multi-turn customer and office assistant loops (tau3, enterprise desktop workflows) with large shared tool-catalog and policy-KB prefixes (bounded at 48,000-72,000 tokens via mid-loop context compaction). A 3-second P95 TTFT ceiling sits between interactive chat (1s) and long-context deep research (10s), assuming prefix caching absorbs the standing system prompt and SaaS tool schema prefix while leaving headroom for newly appended KB passages and occasional 720p screenshots.",
+      "itl_p99_ms": 60,
+      "itl_p99_ms_justification": "Interactive knowledge-work turns stream responses directly to human users (tau3 contact-center agents and office knowledge workers) while autonomous SaaS orchestration turns emit rapid parallel tool calls. A 60 ms P99 ITL ceiling stays comfortably within the MLPerf interactive TPOT band (15 - 80 ms/token from https://github.com/mlcommons/inference/blob/7a7db59c1183d6482da22fc363c49ad083b79b3e/loadgen/mlperf.conf) and keeps both streamed answers and multi-thousand-token final deliverables responsive."
+    }
+  }
+}

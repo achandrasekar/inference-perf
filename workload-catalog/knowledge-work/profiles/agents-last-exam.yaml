@@ -1,0 +1,118 @@
+# Agents' Last Exam v1.1 profile (122-task cohort, 5-hour horizon modeled in
+# token space with bounded tool waits). Stresses sawtooth mid-loop context
+# compaction (64k -> 18k tokens, keeping peak prompts well within 128k native
+# VLM windows including visual tokens), sub-agent delegation fan-out, occasional
+# 720p document/GUI screenshots with sliding-window eviction, and large
+# deliverable decode.
+load:
+  type: trace_session_replay
+  num_workers: 4
+  worker_max_concurrency: 512
+  base_seed: 42
+  stages:
+    - concurrent_sessions: 4
+      session_rate: 0.5
+      num_sessions: 18
+      max_stage_duration: 3600
+    - concurrent_sessions: 8
+      session_rate: 0.5
+      num_sessions: 36
+      max_stage_duration: 3600
+    - concurrent_sessions: 16
+      session_rate: 1.0
+      num_sessions: 68
+      max_stage_duration: 3600
+api:
+  type: chat
+  streaming: true
+  session_token_header_key: x-session-token
+server:
+  type: vllm
+  model_name: Qwen/Qwen2.5-VL-72B-Instruct
+  base_url: http://localhost:8000
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-VL-72B-Instruct
+data:
+  type: synthetic_agentic
+  synthetic_agentic:
+    num_sessions: 122
+    seed: 202
+    theme_mix:
+      enterprise_knowledge_work:
+        weight: 1.0
+    shared_system_prompt_len: 2500
+    system_head_scope: theme
+    turns_per_session:
+      type: uniform
+      min: 4
+      max: 8
+    tool_loop_depth:
+      type: uniform
+      min: 5
+      max: 11
+    tool_catalog_size_per_agent:
+      type: fixed
+      mean: 24
+    parallel_tool_calls_per_step:
+      type: uniform
+      min: 1
+      max: 3
+    fanout_probability: 0.35
+    sub_agents_per_spawn:
+      type: uniform
+      min: 2
+      max: 3
+    max_depth: 1
+    max_events_per_session: 256
+    input_tokens_per_turn:
+      type: lognormal
+      min: 350
+      max: 4000
+      mean: 1300
+      std_dev: 850
+    output_tokens_per_turn:
+      type: lognormal
+      min: 150
+      max: 4096
+      mean: 1200
+      std_dev: 950
+    tool_result_tokens:
+      type: lognormal
+      min: 350
+      max: 4000
+      mean: 1400
+      std_dev: 850
+    tool_call_latency_sec: "Min(Max(LogNormal(1.0, 0.7), 0.5), 20.0)"
+    user_think_time_sec:
+      type: lognormal
+      min: 4
+      max: 25
+      mean: 10.0
+      std_dev: 5.0
+    context_compaction:
+      trigger_tokens:
+        type: fixed
+        mean: 64000
+      target_tokens:
+        type: fixed
+        mean: 18000
+    multimodal:
+      image:
+        count:
+          type: fixed
+          mean: 1
+        resolutions: 720p
+        representation: png
+      max_retained_images: 4
+      attachment: user_followup
+      image_probability: 0.35
+      pin_resolution_per_session: true
+    max_wait_ms: 25000
+    bad_tool_call_handling: use_recorded
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+  session_lifecycle:
+    summary: true
+    per_stage: true
